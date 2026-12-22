@@ -4,7 +4,8 @@ const MusicData = preload("res://scripts/music/music_data.gd")
 const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
 const PhraseModel = preload("res://scripts/music/phrase_model.gd")
-const ToneSynth = preload("res://scripts/audio/tone_synth.gd")
+const SampleBank = preload("res://scripts/audio/sample_bank.gd")
+const AppState = preload("res://scripts/app_state.gd")
 
 var _passed := 0
 var _failed := 0
@@ -13,8 +14,9 @@ func _initialize() -> void:
 	_test_theory()
 	_test_compatibility()
 	_test_degrees()
+	_test_app_state()
 	_test_phrase()
-	_test_audio()
+	_test_samples()
 	print("")
 	if _failed == 0:
 		print("ВСЕ ТЕСТЫ ПРОЙДЕНЫ: %d" % _passed)
@@ -92,6 +94,16 @@ func _test_theory() -> void:
 	print("--- Теория ---")
 	_eq(Theory.note_label(1, false), "До-диез (C#)", "диезная подпись")
 	_eq(Theory.note_label(1, true), "Ре-бемоль (Db)", "бемольная подпись")
+	_eq(Theory.note_midi(0, 3), 48, "note_midi C3")
+	_eq(Theory.note_midi(0, 4), 60, "note_midi C4")
+	_eq(Theory.note_midi(11, 4), 71, "note_midi B4")
+	_eq(Theory.note_midi(0, 5), 72, "note_midi C5")
+	_eq(Theory.note_midi(1, 5), 73, "note_midi C#5")
+	_eq(Theory.midi_note_label(60, false), "C4", "midi_note_label 60")
+	_eq(Theory.midi_note_label(70, false), "A#4", "midi_note_label 70 sharp")
+	_eq(Theory.midi_note_label(70, true), "Bb4", "midi_note_label 70 flat")
+	_eq(Theory.midi_note_label(73, true), "Db5", "midi_note_label 73 flat")
+	_eq(Theory.midi_note_label(84, false), "C6", "midi_note_label 84")
 
 	var expected_chords = {
 		"major": [0, 4, 7], "minor": [0, 3, 7], "dim": [0, 3, 6], "aug": [0, 4, 8],
@@ -134,6 +146,42 @@ func _test_theory() -> void:
 	_eq_arr(Theory.mode_diff_from_ionian("mixolydian"), ["b7"], "отличия mixolydian")
 	_eq_arr(Theory.mode_diff_from_ionian("aeolian"), ["b3", "b6", "b7"], "отличия aeolian")
 	_eq_arr(Theory.mode_diff_from_ionian("locrian"), ["b2", "b3", "b5", "b6", "b7"], "отличия locrian")
+
+	_eq(Theory.chord_tone_count("major"), 3, "тонов в трезвучии: 3")
+	_eq(Theory.chord_tone_count("sus4"), 3, "тонов в sus4: 3")
+	_eq(Theory.chord_tone_count("maj7"), 4, "тонов в maj7: 4")
+	_eq(Theory.chord_tone_count("dim7"), 4, "тонов в dim7: 4")
+	_eq(Theory.inversion_name(0), "Основной вид", "название формы 0")
+	_eq(Theory.inversion_name(1), "1-е обращение", "название формы 1")
+	_eq(Theory.inversion_name(2), "2-е обращение", "название формы 2")
+	_eq(Theory.inversion_name(3), "3-е обращение", "название формы 3")
+
+	_eq_arr(Theory.inversion_midis(0, "major", 0, 4), [60, 64, 67], "C major основной вид, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "major", 1, 4), [64, 67, 72], "C major 1-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "major", 2, 4), [67, 72, 76], "C major 2-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "maj7", 0, 4), [60, 64, 67, 71], "Cmaj7 основной вид, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "maj7", 1, 4), [64, 67, 71, 72], "Cmaj7 1-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "maj7", 2, 4), [67, 71, 72, 76], "Cmaj7 2-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "maj7", 3, 4), [71, 72, 76, 79], "Cmaj7 3-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(0, "sus4", 2, 4), [67, 72, 77], "Csus4 2-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(11, "major", 0, 4), [71, 75, 78], "B major основной вид, окт. 4")
+	_eq_arr(Theory.inversion_midis(11, "major", 1, 4), [75, 78, 83], "B major 1-е обращение, окт. 4")
+	_eq_arr(Theory.inversion_midis(11, "major", 2, 4), [78, 83, 87], "B major 2-е обращение, окт. 4")
+
+	_eq(Theory.chord_tone_role("major", 0), "основной тон", "роль тона 0 трезвучия")
+	_eq(Theory.chord_tone_role("major", 1), "терция", "роль тона 1 трезвучия")
+	_eq(Theory.chord_tone_role("major", 2), "квинта", "роль тона 2 трезвучия")
+	_eq(Theory.chord_tone_role("maj7", 3), "септима", "роль тона 3 септаккорда")
+	_eq(Theory.chord_tone_role("sus2", 1), "секунда", "роль тона 1 sus2")
+	_eq(Theory.chord_tone_role("sus4", 1), "кварта", "роль тона 1 sus4")
+
+	_eq_arr(Theory.window_chord_midis([0, 4, 7], 4), [60, 64, 67], "окно C4–B4: C major")
+	_eq_arr(Theory.window_chord_midis([5, 9, 0], 4), [60, 65, 69], "окно C4–B4: F major (2-е обращение)")
+	_eq_arr(Theory.window_chord_midis([11, 3, 6], 4), [63, 66, 71], "окно C4–B4: B major (1-е обращение)")
+	_eq_arr(Theory.window_chord_midis([11, 3, 6], 5), [75, 78, 83], "окно C5–B5: B major")
+	_eq(Theory.voicing_inversion([0, 4, 7], [60, 64, 67]), 0, "инверсия C major в окне")
+	_eq(Theory.voicing_inversion([11, 3, 6], [63, 66, 71]), 1, "инверсия B major в окне")
+	_eq(Theory.voicing_inversion([5, 9, 0], [60, 65, 69]), 2, "инверсия F major в окне")
 
 func _test_compatibility() -> void:
 	print("--- Совместимость ---")
@@ -249,98 +297,186 @@ func _has_degrees(cands: Array, degrees: Array) -> bool:
 			return true
 	return false
 
+func _test_app_state() -> void:
+	print("--- Состояние аккорда ---")
+	var app = AppState.new()
+	_eq(app.chord_inversion, 0, "старт: основной вид")
+	app.set_chord("maj7")
+	app.set_chord_inversion(3)
+	_eq(app.chord_inversion, 3, "3-е обращение септаккорда")
+	app.set_chord_inversion(9)
+	_eq(app.chord_inversion, 3, "обращение клампится по числу тонов")
+	app.set_chord("major")
+	_eq(app.chord_inversion, 0, "при смене на трезвучие недопустимое обращение сбрасывается")
+	app.set_chord_inversion(2)
+	_eq(app.chord_inversion, 2, "2-е обращение трезвучия")
+	app.set_chord("maj7")
+	_eq(app.chord_inversion, 2, "допустимое обращение сохраняется при смене типа")
+	app.set_chord_inversion(-1)
+	_eq(app.chord_inversion, 0, "отрицательное обращение становится основным видом")
+
 func _test_phrase() -> void:
-	print("--- Фраза ---")
+	print("--- Фраза (шаги) ---")
 	var p = PhraseModel.new()
-	_eq(p.bars, 4, "4 такта")
-	_eq(p.beats, 4, "4 доли")
+	_eq(p.step_count(), 4, "старт: 4 пустых шага")
+	_eq(p.steps.size(), 4, "массив steps из 4 шагов")
+	_eq(p.get_chord_degree(0), -1, "пустой аккорд шага")
+	_eq(p.get_melody(0), -1, "пустая мелодия шага")
 	_ok(not p.has_content(), "новая фраза пуста")
-	_eq(p.get_chord_degree(0), -1, "пустой аккорд такта")
-	_eq(p.get_melody(0, 0), -1, "пустая мелодия")
+
+	_eq(p.add_step(), 4, "add_step возвращает индекс нового шага")
+	_eq(p.step_count(), 5, "шагов стало 5")
+	_eq_arr(p.get_chord_pcs(4, 0, "ionian"), [], "новый шаг пуст")
+	p.remove_step(4)
+	_eq(p.step_count(), 4, "удаление шага")
 
 	p.set_chord(0, 0)
-	p.set_melody(0, 0, 4)
-	p.set_melody(0, 1, 5)
-	p.set_melody(0, 2, 1)
+	p.set_melody(0, 4)
+	p.set_chord(2, 4)
+	p.set_melody(3, 1)
 	_ok(p.has_content(), "фраза заполнена")
 	_eq_arr(p.get_chord_pcs(0, 0, "ionian"), [0, 4, 7], "get_chord_pcs C major")
-	_eq_arr(p.chord_midis(0, "ionian", 0), [48, 52, 55], "MIDI C major в 3-й октаве")
-	_eq_arr(p.chord_midis(0, "lydian", 3), [54, 57, 60], "F#dim в C Lydian")
-	_eq_arr(p.chord_midis(0, "ionian", 3), [53, 57, 60], "F major в C Ionian")
+	_eq_arr(p.chord_midis(0, "ionian", 0, 3), [48, 52, 55], "MIDI C major, октава 3")
+	_eq_arr(p.chord_midis(0, "ionian", 0), [60, 64, 67], "MIDI C major, октава 4 по умолчанию")
+	_eq_arr(p.chord_midis(0, "ionian", 0, 5), [72, 76, 79], "MIDI C major, октава 5")
+	_eq_arr(p.chord_midis(0, "lydian", 3, 3), [54, 57, 60], "F#dim в C Lydian, октава 3")
+	_eq_arr(p.chord_midis(0, "lydian", 3), [66, 69, 72], "F#dim в C Lydian, октава 4")
+	_eq_arr(p.chord_midis(0, "lydian", 3, 5), [78, 81, 84], "F#dim в C Lydian, октава 5")
+	_eq_arr(p.chord_midis(0, "ionian", 3, 3), [53, 57, 60], "F major в C Ionian, октава 3")
+	_eq_arr(p.chord_midis(0, "ionian", 3), [65, 69, 72], "F major в C Ionian, октава 4")
 
-	var events = p.to_events(0, "ionian")
-	_eq(events.size(), 4, "события: аккорд и три ноты")
-	_eq(events[0]["part"], "chord", "первое событие — аккорд")
-	_eq(float(events[0]["beat"]), 0.0, "аккорд начинается с начала такта")
-	_eq(float(events[0]["duration"]), 4.0, "аккорд длится 4 доли")
-	_eq_arr(events[0]["midi"], [48, 52, 55], "MIDI аккорда")
-	_eq(events[1]["part"], "melody", "второе событие — мелодия")
-	_eq(float(events[1]["beat"]), 0.0, "мелодия на первой доле")
-	_eq_arr(events[1]["midi"], [64], "MIDI E4")
-	_eq_arr(events[2]["midi"], [65], "MIDI F4")
-	_eq_arr(events[3]["midi"], [61], "MIDI C#4")
+	var steps = p.to_steps(0, "ionian")
+	_eq(steps.size(), 4, "to_steps: по элементу на шаг")
+	_eq_arr(steps[0]["chord_midis"], [60, 64, 67], "шаг 1: C major, октава 4")
+	_eq(int(steps[0]["melody_midi"]), 64, "шаг 1: E4")
+	_eq_arr(steps[1]["chord_midis"], [], "шаг 2: нет аккорда")
+	_eq(int(steps[1]["melody_midi"]), -1, "шаг 2: пауза")
+	_eq_arr(steps[2]["chord_midis"], [67, 71, 74], "шаг 3: G major (V ступень C Ionian), октава 4")
+	_eq(int(steps[2]["melody_midi"]), -1, "шаг 3: пауза")
+	_eq_arr(steps[3]["chord_midis"], [], "шаг 4: нет аккорда")
+	_eq(int(steps[3]["melody_midi"]), 61, "шаг 4: C#4")
+
+	var steps_low = p.to_steps(0, "ionian", 3, 3)
+	_eq_arr(steps_low[0]["chord_midis"], [48, 52, 55], "to_steps 3/3: шаг 1 C major, октава 3")
+	_eq(int(steps_low[0]["melody_midi"]), 52, "to_steps 3/3: шаг 1 E3")
+	var steps_high = p.to_steps(0, "ionian", 4, 5)
+	_eq_arr(steps_high[0]["chord_midis"], [60, 64, 67], "to_steps 4/5: аккорд остаётся в октаве 4")
+	_eq(int(steps_high[0]["melody_midi"]), 76, "to_steps 4/5: шаг 1 E5")
+	_eq(int(steps_high[3]["melody_midi"]), 73, "to_steps 4/5: шаг 4 C#5")
+	_eq(p.step_melody_midi(0, 0, 4), 64, "step_melody_midi 4: E4")
+	_eq(p.step_melody_midi(0, 0, 5), 76, "step_melody_midi 5: E5")
+
+	var high_b = PhraseModel.new()
+	high_b.set_melody(0, 0)
+	_eq(high_b.step_melody_midi(0, 11, 5), 84, "тоника B, до в октаве 5 -> MIDI 84 (выше B5)")
+
+	# Однородный регистр: аккорды укладываются в окно C–B выбранной октавы.
+	_eq_arr(p.chord_midis(11, "ionian", 0, 4, false), [71, 75, 78], "B major от корня вверх (окт. 4)")
+	_eq_arr(p.chord_midis(11, "ionian", 0, 4, true), [63, 66, 71], "B major в окне C4–B4 (1-е обращение)")
+	_eq_arr(p.chord_midis(0, "ionian", 3, 4, false), [65, 69, 72], "F major от корня вверх (окт. 4)")
+	_eq_arr(p.chord_midis(0, "ionian", 3, 4, true), [60, 65, 69], "F major в окне C4–B4 (2-е обращение)")
+	var uniform_ok = true
+	for deg in range(7):
+		var midis = p.chord_midis(11, "ionian", deg, 4, true)
+		if midis.size() != 3:
+			uniform_ok = false
+			continue
+		if int(midis[0]) >= int(midis[1]) or int(midis[1]) >= int(midis[2]):
+			uniform_ok = false
+		for midi in midis:
+			if int(midi) < 60 or int(midi) > 71:
+				uniform_ok = false
+	_ok(uniform_ok, "B Ionian, uniform: все 7 трезвучий по возрастанию лежат в C4–B4")
+	var b_phrase = PhraseModel.new()
+	b_phrase.set_chord(0, 0)
+	_eq_arr(b_phrase.to_steps(11, "ionian", 4, 4, false)[0]["chord_midis"], [71, 75, 78], "B Ionian to_steps без uniform")
+	_eq_arr(b_phrase.to_steps(11, "ionian", 4, 4, true)[0]["chord_midis"], [63, 66, 71], "B Ionian to_steps с uniform")
 
 	var scale_c = Theory.scale_pcs(0, "ionian")
 	var chord_c = [0, 4, 7]
-	_eq(str(Recommendations.beat_status(4, chord_c, scale_c)["key"]), "stable", "E в C major — устойчиво")
-	_eq(str(Recommendations.beat_status(5, chord_c, scale_c)["key"]), "tension", "F в C major — напряжение")
-	_eq(str(Recommendations.beat_status(1, chord_c, scale_c)["key"]), "outside", "C# в C Ionian — вне лада")
-	_eq(str(Recommendations.beat_status(-1, chord_c, scale_c)["key"]), "rest", "пауза")
-	_eq(str(Recommendations.beat_status(5, [], scale_c)["key"]), "no_chord", "нота без аккорда — нет аккорда")
+	_eq(str(Recommendations.step_status(4, chord_c, scale_c)["key"]), "stable", "E в C major — устойчиво")
+	_eq(str(Recommendations.step_status(5, chord_c, scale_c)["key"]), "tension", "F в C major — напряжение")
+	_eq(str(Recommendations.step_status(1, chord_c, scale_c)["key"]), "outside", "C# в C Ionian — вне лада")
+	_eq(str(Recommendations.step_status(-1, chord_c, scale_c)["key"]), "rest", "пауза")
+	_eq(str(Recommendations.step_status(5, [], scale_c)["key"]), "no_chord", "нота лада без аккорда — нет аккорда")
+	_eq(str(Recommendations.step_status(1, [], scale_c)["key"]), "outside", "нота вне лада без аккорда — вне лада")
 
 	var analysis = Recommendations.analyze_phrase(p, 0, "ionian")
-	var counts = analysis["bar_counts"][0]
-	_eq(int(counts["stable"]), 1, "такт 1: одна устойчивая нота")
-	_eq(int(counts["tension"]), 1, "такт 1: одна напряжённая нота")
-	_eq(int(counts["outside"]), 1, "такт 1: одна нота вне лада")
-	_eq(int(counts["rest"]), 1, "такт 1: одна пауза")
+	_eq(analysis["step_counts"].size(), 4, "analyze_phrase: по элементу на шаг")
+	_eq(int(analysis["step_counts"][0]["stable"]), 1, "шаг 1: устойчиво")
+	_eq(int(analysis["step_counts"][1]["rest"]), 1, "шаг 2: пауза")
+	_eq(int(analysis["step_counts"][2]["rest"]), 1, "шаг 3: аккорд без мелодии — пауза")
+	_eq(int(analysis["step_counts"][3]["outside"]), 1, "шаг 4: C# вне лада даже без аккорда")
+	_eq(int(analysis["total"]["stable"]), 1, "итого устойчиво: 1")
+	_eq(int(analysis["total"]["outside"]), 1, "итого вне лада: 1")
+	_eq(int(analysis["total"]["rest"]), 2, "итого пауз: 2")
+
+	# Мелодия F (5) поверх G major (V) в C Ionian даёт напряжение.
+	p.set_melody(2, 5)
+	_eq(int(Recommendations.analyze_phrase(p, 0, "ionian")["step_counts"][2]["tension"]), 1, "шаг 3: F поверх G major — напряжение")
 
 	# Смена лада: аккорды пересчитываются по ступеням, мелодия сохраняется.
-	p.set_melody(0, 3, 6)
 	var lydian_scale = Theory.scale_pcs(0, "lydian")
 	_ok(not (5 in lydian_scale), "F не входит в C Lydian")
 	_ok(6 in lydian_scale, "F# входит в C Lydian")
-	_eq(p.get_melody(0, 1), 5, "мелодия F сохранена после смены лада")
+	_eq(p.get_melody(0), 4, "мелодия E сохранена после смены лада")
+	_eq(p.get_melody(2), 5, "мелодия F сохранена после смены лада")
 	_eq_arr(p.get_chord_pcs(0, 0, "lydian"), [0, 4, 7], "аккорд I ступени остался C major в Lydian")
-	var analysis_lydian = Recommendations.analyze_phrase(p, 0, "lydian")
-	_eq(int(analysis_lydian["bar_counts"][0]["outside"]), 2, "в C Lydian две ноты вне лада (C#, F)")
-	_eq(int(analysis_lydian["bar_counts"][0]["stable"]), 1, "в C Lydian одна устойчивая нота (E)")
-	_eq(int(analysis_lydian["bar_counts"][0]["tension"]), 1, "в C Lydian одна нота лада вне аккорда (F#)")
+	var lydian_analysis = Recommendations.analyze_phrase(p, 0, "lydian")
+	_eq(int(lydian_analysis["step_counts"][0]["stable"]), 1, "C Lydian, шаг 1: E устойчиво")
+	_eq(int(lydian_analysis["step_counts"][2]["outside"]), 1, "C Lydian, шаг 3: F вне лада")
+	_eq(int(lydian_analysis["step_counts"][3]["outside"]), 1, "C Lydian, шаг 4: C# вне лада")
+	_eq(int(lydian_analysis["total"]["outside"]), 2, "C Lydian: две ноты вне лада")
+
+	# Минимум один шаг: удаление последнего шага очищает его, но не убирает.
+	var q = PhraseModel.new()
+	q.remove_step(0)
+	q.remove_step(0)
+	q.remove_step(0)
+	_eq(q.step_count(), 1, "после удаления остался один шаг")
+	q.set_chord(0, 0)
+	q.remove_step(0)
+	_eq(q.step_count(), 1, "единственный шаг не удаляется")
+	_eq(q.get_chord_degree(0), -1, "единственный шаг очищен")
+	_ok(not q.has_content(), "единственный шаг пуст")
 
 	p.clear()
 	_ok(not p.has_content(), "очистка фразы")
-	_eq(p.to_events(0, "ionian").size(), 0, "у пустой фразы нет событий")
+	_eq(p.step_count(), 4, "очистка возвращает 4 пустых шага")
+	_eq_arr(p.to_steps(0, "ionian")[0]["chord_midis"], [], "после очистки шаг пуст")
 
-func _test_audio() -> void:
-	print("--- Звук ---")
-	var empty = ToneSynth.render([], 120.0)
-	_ok(empty != null and empty.data.is_empty(), "пустые события дают пустой поток")
-	var no_tempo = ToneSynth.render([{"beat": 0.0, "duration": 1.0, "midi": [69]}], 0.0)
-	_ok(no_tempo != null and no_tempo.data.is_empty(), "нулевой темп даёт пустой поток")
+func _check_resolve(midi: int, expected_source: int, expected_pitch: float, label: String) -> void:
+	var resolved = SampleBank.resolve_midi(midi)
+	_eq(int(resolved["source_midi"]), expected_source, label + ": source_midi")
+	_approx(float(resolved["pitch_scale"]), expected_pitch, label + ": pitch_scale")
 
-	var events = [{"beat": 0.0, "duration": 1.0, "midi": [69], "part": "note"}]
-	var stream = ToneSynth.render(events, 120.0)
-	_ok(stream != null and not stream.data.is_empty(), "рендер одного события не пуст")
-	if stream != null:
-		_eq(stream.format, AudioStreamWAV.FORMAT_16_BITS, "формат 16 бит")
-		_eq(stream.mix_rate, 22050, "частота 22050")
-		_ok(not stream.stereo, "моно")
-		_ok(stream.data.size() >= 26000 and stream.data.size() <= 26800, "длина WAV около 0.6 c")
-		var max_abs = 0
-		var frames = int(stream.data.size() / 2)
-		for i in range(frames):
-			var sample = stream.data.decode_s16(i * 2)
-			if absi(sample) > max_abs:
-				max_abs = absi(sample)
-		_ok(max_abs > 1000, "в потоке есть слышимый сигнал")
-		_ok(max_abs <= 32767, "сэмплы в пределах 16 бит")
+func _test_samples() -> void:
+	print("--- Сэмплы ---")
+	_eq(SampleBank.filename_for_midi(48), "31.wav", "MIDI 48 -> 31.wav")
+	_eq(SampleBank.filename_for_midi(59), "312.wav", "MIDI 59 -> 312.wav")
+	_eq(SampleBank.filename_for_midi(60), "41.wav", "MIDI 60 -> 41.wav")
+	_eq(SampleBank.filename_for_midi(72), "51.wav", "MIDI 72 -> 51.wav")
+	_eq(SampleBank.filename_for_midi(73), "52.wav", "MIDI 73 -> 52.wav")
+	_eq(SampleBank.filename_for_midi(83), "512.wav", "MIDI 83 -> 512.wav")
+	_eq(SampleBank.filename_for_midi(47), "", "MIDI 47 вне диапазона")
+	_eq(SampleBank.filename_for_midi(84), "", "MIDI 84 вне диапазона")
+	_check_resolve(48, 48, 1.0, "resolve 48")
+	_check_resolve(60, 60, 1.0, "resolve 60")
+	_check_resolve(83, 83, 1.0, "resolve 83")
+	_check_resolve(84, 72, 2.0, "resolve 84")
+	_check_resolve(94, 82, 2.0, "resolve 94")
+	_check_resolve(47, 59, 0.5, "resolve 47")
 
-	var chord = ToneSynth.render([{"beat": 0.0, "duration": 2.0, "midi": [48, 52, 55], "part": "chord"}], 60.0)
-	_ok(chord != null and not chord.data.is_empty(), "аккорд из трёх нот рендерится")
-	if chord != null:
-		var max_chord = 0
-		for i in range(int(chord.data.size() / 2)):
-			var s = chord.data.decode_s16(i * 2)
-			if absi(s) > max_chord:
-				max_chord = absi(s)
-		_ok(max_chord > 1000 and max_chord <= 32767, "аккорд не пуст и не перегружен")
+	var seen = {}
+	var all_exist = true
+	for midi in range(48, 84):
+		var file_name = SampleBank.filename_for_midi(midi)
+		if seen.has(file_name):
+			all_exist = false
+			_ok(false, "дубликат имени сэмпла " + file_name)
+		seen[file_name] = true
+		if not FileAccess.file_exists("res://tone/" + file_name):
+			all_exist = false
+			_ok(false, "нет файла res://tone/" + file_name)
+	_eq(seen.size(), 36, "36 уникальных имён сэмплов")
+	_ok(all_exist, "все 36 файлов сэмплов существуют")

@@ -309,30 +309,29 @@ static func cadence_suggestions(tonic_pc: int, mode_id: String, flat: bool = fal
 
 # --- Анализ фразы ---
 
-static func beat_status(melody_pc: int, chord_pcs: Array, scale_pcs: Array) -> Dictionary:
+static func step_status(melody_pc: int, chord_pcs: Array, scale_pcs: Array) -> Dictionary:
 	if melody_pc < 0:
 		return {"key": "rest", "label": "пауза", "detail": "Пауза."}
-	if chord_pcs.is_empty():
-		return {"key": "no_chord", "label": "нет аккорда", "detail": "Аккорд такта не выбран — устойчивость не оценивается."}
 	var pc = Theory.wrap12(melody_pc)
+	if not (pc in scale_pcs):
+		return {"key": "outside", "label": "вне лада", "detail": "Ноты нет в текущем ладу: возможен конфликт или красочный акцент."}
+	if chord_pcs.is_empty():
+		return {"key": "no_chord", "label": "нет аккорда", "detail": "Аккорд шага не выбран — устойчивость не оценивается."}
 	if pc in chord_pcs:
-		return {"key": "stable", "label": "устойчиво", "detail": "Нота входит в аккорд такта — относительно устойчиво."}
-	if pc in scale_pcs:
-		return {"key": "tension", "label": "напряжение", "detail": "Нота лада не входит в аккорд — создаёт движение или напряжение."}
-	return {"key": "outside", "label": "вне лада", "detail": "Ноты нет в текущем ладу: возможен конфликт или красочный акцент."}
+		return {"key": "stable", "label": "устойчиво", "detail": "Нота входит в аккорд шага — относительно устойчиво."}
+	return {"key": "tension", "label": "напряжение", "detail": "Нота лада не входит в аккорд шага — создаёт движение или напряжение."}
 
 static func analyze_phrase(phrase, tonic_pc: int, mode_id: String) -> Dictionary:
-	var scale = Theory.scale_pcs(tonic_pc, mode_id)
-	var bar_counts = []
+	var scale_notes = Theory.scale_pcs(tonic_pc, mode_id)
+	var step_counts = []
 	var total = {"stable": 0, "tension": 0, "outside": 0, "no_chord": 0, "rest": 0}
-	for bar in range(int(phrase.bars)):
+	for i in range(int(phrase.steps.size())):
 		var counts = {"stable": 0, "tension": 0, "outside": 0, "no_chord": 0, "rest": 0}
-		var chord_pcs = phrase.get_chord_pcs(bar, tonic_pc, mode_id)
-		for beat in range(int(phrase.beats)):
-			var pc = int(phrase.get_melody(bar, beat))
-			var status = beat_status(pc, chord_pcs, scale)
-			var key = str(status["key"])
-			counts[key] = int(counts[key]) + 1
-			total[key] = int(total[key]) + 1
-		bar_counts.append(counts)
-	return {"bar_counts": bar_counts, "total": total}
+		var chord_pcs = phrase.get_chord_pcs(i, tonic_pc, mode_id)
+		var pc = int(phrase.get_melody(i))
+		var status = step_status(pc, chord_pcs, scale_notes)
+		var key = str(status["key"])
+		counts[key] = int(counts[key]) + 1
+		total[key] = int(total[key]) + 1
+		step_counts.append(counts)
+	return {"step_counts": step_counts, "total": total}

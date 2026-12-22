@@ -1,112 +1,118 @@
 extends RefCounted
 
 const Theory = preload("res://scripts/music/theory.gd")
+const INITIAL_STEPS := 4
 
-var bars: int = 4
-var beats: int = 4
-var chords: Array = []
-var melody: Array = []
+var steps: Array = []
 
 func _init() -> void:
-	chords = []
-	for i in range(bars):
-		chords.append(-1)
-	melody = []
-	for i in range(bars * beats):
-		melody.append(-1)
+	_reset_steps()
 
-func in_bounds(bar: int, beat: int = 0) -> bool:
-	if bar < 0 or bar >= bars:
-		return false
-	if beat < 0 or beat >= beats:
-		return false
-	return true
+func _empty_step() -> Dictionary:
+	return {"chord": -1, "melody": -1}
 
-func set_chord(bar: int, degree: int) -> void:
-	if not in_bounds(bar):
+func _reset_steps() -> void:
+	steps = []
+	for i in range(INITIAL_STEPS):
+		steps.append(_empty_step())
+
+func _valid_step(index: int) -> bool:
+	return index >= 0 and index < steps.size()
+
+func step_count() -> int:
+	return steps.size()
+
+func add_step() -> int:
+	steps.append(_empty_step())
+	return steps.size() - 1
+
+func remove_step(index: int) -> void:
+	if not _valid_step(index):
+		return
+	if steps.size() <= 1:
+		steps[0] = _empty_step()
+		return
+	steps.remove_at(index)
+
+func set_chord(index: int, degree: int) -> void:
+	if not _valid_step(index):
 		return
 	if degree < -1 or degree > 6:
 		return
-	chords[bar] = degree
+	steps[index]["chord"] = degree
 
-func clear_chord(bar: int) -> void:
-	if in_bounds(bar):
-		chords[bar] = -1
+func clear_chord(index: int) -> void:
+	set_chord(index, -1)
 
-func get_chord_degree(bar: int) -> int:
-	if not in_bounds(bar):
+func get_chord_degree(index: int) -> int:
+	if not _valid_step(index):
 		return -1
-	return int(chords[bar])
+	return int(steps[index]["chord"])
 
-func set_melody(bar: int, beat: int, pc: int) -> void:
-	if not in_bounds(bar, beat):
+func set_melody(index: int, pc: int) -> void:
+	if not _valid_step(index):
 		return
 	if pc < -1 or pc > 11:
 		return
-	melody[bar * beats + beat] = pc
+	steps[index]["melody"] = pc
 
-func clear_melody(bar: int, beat: int) -> void:
-	if in_bounds(bar, beat):
-		melody[bar * beats + beat] = -1
+func clear_melody(index: int) -> void:
+	set_melody(index, -1)
 
-func get_melody(bar: int, beat: int) -> int:
-	if not in_bounds(bar, beat):
+func get_melody(index: int) -> int:
+	if not _valid_step(index):
 		return -1
-	return int(melody[bar * beats + beat])
+	return int(steps[index]["melody"])
 
 func clear() -> void:
-	for i in range(bars):
-		chords[i] = -1
-	for i in range(bars * beats):
-		melody[i] = -1
+	_reset_steps()
 
 func has_content() -> bool:
-	for degree in chords:
-		if int(degree) >= 0:
-			return true
-	for pc in melody:
-		if int(pc) >= 0:
+	for step in steps:
+		if int(step["chord"]) >= 0 or int(step["melody"]) >= 0:
 			return true
 	return false
 
-func get_chord_pcs(bar: int, tonic_pc: int, mode_id: String) -> Array:
-	if not in_bounds(bar):
+func get_chord_pcs(index: int, tonic_pc: int, mode_id: String) -> Array:
+	if not _valid_step(index):
 		return []
-	var degree = int(chords[bar])
+	var degree = int(steps[index]["chord"])
 	if degree < 0:
 		return []
 	var triad = Theory.degree_triad(tonic_pc, mode_id, degree)
 	return triad["pcs"]
 
-func chord_midis(tonic_pc: int, mode_id: String, degree: int) -> Array:
+func chord_midis(tonic_pc: int, mode_id: String, degree: int, chord_octave: int = 4, uniform: bool = false) -> Array:
 	var triad = Theory.degree_triad(tonic_pc, mode_id, degree)
-	var root_pc = int(triad["root_pc"])
 	var pcs = triad["pcs"]
+	if uniform:
+		return Theory.window_chord_midis(pcs, chord_octave)
+	var root_pc = int(triad["root_pc"])
 	var intervals = Theory.pcs_to_intervals(root_pc, pcs)
 	var result = []
+	var base_midi = Theory.note_midi(root_pc, chord_octave)
 	for iv in intervals:
-		result.append(48 + root_pc + int(iv))
+		result.append(base_midi + int(iv))
 	return result
 
-func to_events(tonic_pc: int, mode_id: String) -> Array:
-	var events = []
-	for bar in range(bars):
-		var degree = int(chords[bar])
-		if degree >= 0:
-			events.append({
-				"beat": float(bar * beats),
-				"duration": float(beats),
-				"midi": chord_midis(tonic_pc, mode_id, degree),
-				"part": "chord"
-			})
-		for beat in range(beats):
-			var pc = int(melody[bar * beats + beat])
-			if pc >= 0:
-				var rel = Theory.wrap12(pc - tonic_pc)
-				events.append({
-					"beat": float(bar * beats + beat),
-					"duration": 1.0,
-					"midi": [60 + tonic_pc + rel],
-					"part": "melody"
-				})
-	return events
+func step_chord_midis(index: int, tonic_pc: int, mode_id: String, chord_octave: int = 4, uniform: bool = false) -> Array:
+	var degree = get_chord_degree(index)
+	if degree < 0:
+		return []
+	return chord_midis(tonic_pc, mode_id, degree, chord_octave, uniform)
+
+func step_melody_midi(index: int, tonic_pc: int, melody_octave: int = 4) -> int:
+	var pc = get_melody(index)
+	if pc < 0:
+		return -1
+	var rel = Theory.wrap12(pc - tonic_pc)
+	return Theory.note_midi(tonic_pc, melody_octave) + rel
+
+func to_steps(tonic_pc: int, mode_id: String, chord_octave: int = 4, melody_octave: int = 4, uniform_chords: bool = false) -> Array:
+	var result = []
+	for i in range(steps.size()):
+		result.append({
+			"chord_midis": step_chord_midis(i, tonic_pc, mode_id, chord_octave, uniform_chords),
+			"melody_midi": step_melody_midi(i, tonic_pc, melody_octave)
+		})
+	return result

@@ -4,23 +4,23 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
 
-const BARS := 4
-const BEATS := 4
-
 var state = null
 var audio = null
 
 var _info_label: Label = null
 var _message_label: Label = null
-var _tempo_spin: SpinBox = null
+var _add_btn: Button = null
 var _play_btn: Button = null
 var _stop_btn: Button = null
+var _loop_toggle: CheckBox = null
+var _uniform_toggle: CheckBox = null
 var _clear_btn: Button = null
-var _grid: GridContainer = null
-var _chord_options: Array = []
-var _melody_options: Array = []
+var _steps_flow: HFlowContainer = null
 var _summary_label: Label = null
-var _updating = false
+var _step_cards: Array = []
+var _next_card_id: int = 1
+var _updating: bool = false
+var _phrase_playing: bool = false
 
 func _ready() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -36,29 +36,23 @@ func _build() -> void:
 	add_child(content)
 
 	content.add_child(UiTheme.make_label("Редактор фразы", 22, UiTheme.TEXT, false))
-	content.add_child(UiTheme.make_label("Соберите последовательность из 4 тактов: выберите аккорд для каждого такта и добавьте ноты мелодии по долям. Аккорд такта звучит целый такт, нота — одну долю. Аккорды выбираются по ступеням активного лада; при смене лада или тоники они пересчитываются.", 15, UiTheme.MUTED))
+	content.add_child(UiTheme.make_label("Соберите последовательность шагов: в каждом шаге можно выбрать один аккорд и одну ноту мелодии. Шагов может быть сколько угодно — добавляйте их кнопкой «+ Добавить шаг». Темп и такты не задаются: шаги сменяются каждые 2.5 с. По умолчанию включено «Повторять»: последовательность идёт по кругу, и каждый шаг, включая последний, длится 2.5 с и плавно затухает. Если снять галочку, фраза проиграется один раз, а последний шаг дозвучит сэмпл до конца. Галочка «Аккорды в одной октаве» автоматически подбирает обращения, чтобы все аккорды укладывались в одну октаву C–B и не прыгали вверх; под каждым аккордом видно, какие ноты звучат и какая это форма. Октавы аккордов и мелодии выбираются переключателями в шапке.", 15, UiTheme.MUTED))
 	_info_label = UiTheme.make_label("", 15, UiTheme.ACCENT)
 	content.add_child(_info_label)
 
 	var toolbar = HBoxContainer.new()
 	toolbar.add_theme_constant_override("separation", 8)
 	content.add_child(toolbar)
-	var tempo_label = UiTheme.make_label("Темп:", 14, UiTheme.MUTED, false)
-	toolbar.add_child(tempo_label)
-	_tempo_spin = SpinBox.new()
-	_tempo_spin.min_value = 50
-	_tempo_spin.max_value = 160
-	_tempo_spin.step = 1
-	_tempo_spin.value = float(state.bpm)
-	_tempo_spin.suffix = " BPM"
-	_tempo_spin.custom_minimum_size = Vector2(110, 0)
-	_tempo_spin.tooltip_text = "Скорость воспроизведения фразы: от 50 до 160 ударов в минуту. На расчёт нот темп не влияет."
-	_tempo_spin.value_changed.connect(_on_tempo_changed)
-	toolbar.add_child(_tempo_spin)
+
+	_add_btn = Button.new()
+	_add_btn.text = "+ Добавить шаг"
+	_add_btn.tooltip_text = "Добавить в конец последовательности ещё один шаг с пустыми аккордом и нотой."
+	_add_btn.pressed.connect(_on_add_pressed)
+	toolbar.add_child(_add_btn)
 
 	_play_btn = Button.new()
 	_play_btn.text = "▶ Прослушать"
-	_play_btn.tooltip_text = "Синтезировать и прослушать всю фразу с выбранным темпом."
+	_play_btn.tooltip_text = "Проиграть последовательность шагов: аккорд и нота каждого шага звучат вместе, шаги сменяются каждые 2.5 секунды. С галочкой «Повторять» фраза идёт по кругу, и последний шаг тоже затухает через 2.5 с; без галочки фраза звучит один раз, а последний шаг дозвучивает сэмпл до конца. Октавы и способ раскладки аккордов берутся из переключателей и галочки над карточками."
 	_play_btn.pressed.connect(_on_play_pressed)
 	if audio == null:
 		_play_btn.disabled = true
@@ -66,76 +60,142 @@ func _build() -> void:
 
 	_stop_btn = Button.new()
 	_stop_btn.text = "■ Стоп"
-	_stop_btn.tooltip_text = "Остановить воспроизведение."
+	_stop_btn.tooltip_text = "Остановить воспроизведение, включая финальный хвост последнего шага."
 	_stop_btn.pressed.connect(_on_stop_pressed)
 	if audio == null:
 		_stop_btn.disabled = true
 	toolbar.add_child(_stop_btn)
 
+	_loop_toggle = CheckBox.new()
+	_loop_toggle.text = "Повторять"
+	_loop_toggle.button_pressed = true
+	_loop_toggle.tooltip_text = "Включено: фраза повторяется по кругу, последний шаг звучит 2.5 с и затухает, как остальные. Выключено: фраза проигрывается один раз, последний шаг дозвучивает сэмпл до конца."
+	_loop_toggle.toggled.connect(_on_loop_toggled)
+	toolbar.add_child(_loop_toggle)
+
+	_uniform_toggle = CheckBox.new()
+	_uniform_toggle.text = "Аккорды в одной октаве"
+	_uniform_toggle.button_pressed = true
+	_uniform_toggle.tooltip_text = "Включено: для каждого аккорда автоматически выбирается обращение, при котором все ноты лежат в пределах C–B выбранной октавы (аккорды не прыгают вверх из-за высоких корней). Выключено: аккорд строится от корня вверх (основной вид)."
+	_uniform_toggle.toggled.connect(_on_uniform_toggled)
+	toolbar.add_child(_uniform_toggle)
+
 	_clear_btn = Button.new()
-	_clear_btn.text = "Очистить фразу"
-	_clear_btn.tooltip_text = "Убрать все аккорды и ноты из редактора."
+	_clear_btn.text = "Очистить"
+	_clear_btn.tooltip_text = "Убрать все аккорды и ноты и вернуть четыре пустых шага."
 	_clear_btn.pressed.connect(_on_clear_pressed)
 	toolbar.add_child(_clear_btn)
 
 	_message_label = UiTheme.make_label("", 14, UiTheme.MUTED)
 	content.add_child(_message_label)
 
-	content.add_child(UiTheme.make_label("Обозначения и цвет текста в ячейках: ● / жёлтый — нота аккорда; ○ / синий — другая нота лада; ! / красный — нота вне лада; — / серый — пауза или аккорд не выбран. Статусы подсказывают, где звучание относительно устойчиво, а где создаёт напряжение.", 14, UiTheme.TEXT))
+	content.add_child(UiTheme.make_label("Обозначения и цвет текста в ячейках: ● / жёлтый — нота аккорда; ○ / синий — другая нота лада; ! / красный — нота вне лада; — / серый — пауза или аккорд не выбран. Статус относится к аккорду этого же шага и является приблизительной подсказкой.", 14, UiTheme.TEXT))
 
-	var grid_panel = UiTheme.make_panel(UiTheme.PANEL, 12, 10, 8)
-	grid_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_child(grid_panel)
+	var steps_panel = UiTheme.make_panel(UiTheme.PANEL, 12, 10, 8)
+	steps_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(steps_panel)
 
-	_grid = GridContainer.new()
-	_grid.columns = 5
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override("h_separation", 8)
-	_grid.add_theme_constant_override("v_separation", 6)
-	grid_panel.add_child(_grid)
-
-	var corner = UiTheme.make_label("", 14, UiTheme.MUTED, false)
-	corner.custom_minimum_size = Vector2(64, 0)
-	_grid.add_child(corner)
-	for bar in range(BARS):
-		var head = UiTheme.make_label("Такт %d" % (bar + 1), 16, UiTheme.TEXT, false)
-		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_grid.add_child(head)
-
-	var chord_row_label = UiTheme.make_label("Аккорд", 14, UiTheme.CHORD, false)
-	chord_row_label.custom_minimum_size = Vector2(64, 0)
-	_grid.add_child(chord_row_label)
-	for bar in range(BARS):
-		var chord_btn = _make_option_button("Аккорд такта: выберите ступень лада или «нет аккорда»")
-		chord_btn.item_selected.connect(_on_chord_selected.bind(bar))
-		_grid.add_child(chord_btn)
-		_chord_options.append(chord_btn)
-
-	for i in range(BARS * BEATS):
-		_melody_options.append(null)
-	for beat in range(BEATS):
-		var beat_label = UiTheme.make_label("Доля %d" % (beat + 1), 14, UiTheme.SCALE, false)
-		beat_label.custom_minimum_size = Vector2(64, 0)
-		_grid.add_child(beat_label)
-		for bar in range(BARS):
-			var melody_btn = _make_option_button("Нота на долю: ● входит в аккорд, ○ другая нота лада, ! вне лада")
-			melody_btn.item_selected.connect(_on_melody_selected.bind(bar, beat))
-			_grid.add_child(melody_btn)
-			_melody_options[bar * BEATS + beat] = melody_btn
+	_steps_flow = HFlowContainer.new()
+	_steps_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_steps_flow.add_theme_constant_override("h_separation", 10)
+	_steps_flow.add_theme_constant_override("v_separation", 10)
+	steps_panel.add_child(_steps_flow)
 
 	_summary_label = UiTheme.make_label("", 14, UiTheme.TEXT)
 	content.add_child(_summary_label)
-	content.add_child(UiTheme.make_label("Статусы — приблизительная теоретическая подсказка: учитывается только совпадение нот с аккордом такта, но не ритм, мелодическая линия и контекст. При смене лада или тоники аккорды пересчитываются по ступеням, а ноты мелодии сохраняются; если нота выпадает из нового лада, появляется отметка «!».", 13, UiTheme.MUTED))
+	content.add_child(UiTheme.make_label("Статусы — приблизительная теоретическая подсказка: учитывается только совпадение нот с аккордом шага, а не ритм, мелодическая линия и контекст. При смене лада или тоники аккорды пересчитываются по ступеням, а ноты мелодии сохраняются; если нота выпадает из нового лада, появляется отметка «!».", 13, UiTheme.MUTED))
+
+	if audio != null:
+		audio.playback_finished.connect(_on_audio_finished)
 
 func _make_option_button(tooltip: String) -> OptionButton:
 	var btn = OptionButton.new()
 	btn.fit_to_longest_item = false
 	btn.clip_text = true
-	btn.custom_minimum_size = Vector2(198, 36)
+	btn.custom_minimum_size = Vector2(200, 36)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.add_theme_font_size_override("font_size", 14)
 	btn.tooltip_text = tooltip
 	return btn
+
+func _create_step_card(step_index: int) -> Dictionary:
+	var card = {"id": _next_card_id}
+	_next_card_id += 1
+
+	var panel = UiTheme.make_panel(UiTheme.PANEL_ALT, 10, 10, 8)
+	panel.custom_minimum_size = Vector2(240, 0)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card["panel"] = panel
+
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	panel.add_child(box)
+
+	var header = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	box.add_child(header)
+	var title = UiTheme.make_label("Шаг %d" % (step_index + 1), 16, UiTheme.TEXT, false)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	card["title"] = title
+	var delete_btn = Button.new()
+	delete_btn.text = "×"
+	delete_btn.tooltip_text = "Удалить шаг (должен остаться хотя бы один шаг)"
+	delete_btn.custom_minimum_size = Vector2(30, 28)
+	header.add_child(delete_btn)
+	card["delete_btn"] = delete_btn
+
+	box.add_child(UiTheme.make_label("Аккорд", 13, UiTheme.CHORD, false))
+	var chord_btn = _make_option_button("Аккорд шага: выберите ступень лада или «нет аккорда»")
+	box.add_child(chord_btn)
+	card["chord_btn"] = chord_btn
+
+	var voicing_label = UiTheme.make_label("", 12, UiTheme.MUTED)
+	box.add_child(voicing_label)
+	card["voicing_label"] = voicing_label
+
+	box.add_child(UiTheme.make_label("Нота мелодии", 13, UiTheme.SCALE, false))
+	var melody_btn = _make_option_button("Нота мелодии: ● входит в аккорд, ○ другая нота лада, ! вне лада")
+	box.add_child(melody_btn)
+	card["melody_btn"] = melody_btn
+
+	delete_btn.pressed.connect(_on_delete_pressed.bind(card))
+	chord_btn.item_selected.connect(_on_chord_selected.bind(card))
+	melody_btn.item_selected.connect(_on_melody_selected.bind(card))
+	return card
+
+func _add_card(step_index: int, tonic: int, mode_id: String, flat: bool) -> Dictionary:
+	var card = _create_step_card(step_index)
+	_step_cards.append(card)
+	_steps_flow.add_child(card["panel"])
+	_fill_chord_options(card, step_index, tonic, mode_id, flat)
+	_update_voicing_label(card, step_index, tonic, mode_id, flat)
+	_fill_melody_options(card, step_index, tonic, mode_id, flat)
+	return card
+
+func _card_index(card: Dictionary) -> int:
+	var card_id = int(card.get("id", -1))
+	for i in range(_step_cards.size()):
+		if int(_step_cards[i].get("id", -2)) == card_id:
+			return i
+	return -1
+
+func _renumber_cards() -> void:
+	var single_step = _step_cards.size() <= 1
+	for i in range(_step_cards.size()):
+		var card = _step_cards[i]
+		card["title"].text = "Шаг %d" % (i + 1)
+		card["delete_btn"].disabled = single_step
+
+func _rebuild_cards(tonic: int, mode_id: String, flat: bool) -> void:
+	for card in _step_cards:
+		var panel = card["panel"]
+		_steps_flow.remove_child(panel)
+		panel.queue_free()
+	_step_cards = []
+	for i in range(state.phrase.steps.size()):
+		_add_card(i, tonic, mode_id, flat)
+	_renumber_cards()
 
 func _select_meta(btn: OptionButton, value: int) -> void:
 	for i in range(btn.item_count):
@@ -146,9 +206,15 @@ func _select_meta(btn: OptionButton, value: int) -> void:
 		btn.select(0)
 
 func refresh() -> void:
-	if _grid == null or state == null:
+	if _steps_flow == null or state == null:
 		return
 	_updating = true
+	if _phrase_playing:
+		if audio != null:
+			audio.stop()
+		_message_label.text = "Остановлено."
+		_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
+	_phrase_playing = false
 	var flat = bool(state.flat_display)
 	var tonic = int(state.root_pc)
 	var mode_id = str(state.mode_id)
@@ -156,20 +222,14 @@ func refresh() -> void:
 	_info_label.text = "Активный лад: %s. Выберите лад во вкладке «Гаммы и лады»." % Theory.mode_label(tonic, mode_id, flat)
 	var fit = state.fit_for_mode(mode_id)
 	if not fit.is_empty() and not bool(fit["full"]):
-		_info_label.text += " Аккорд с первой вкладки входит в этот лад не полностью — на редактор это не влияет: аккорды фразы строятся по ступеням выбранного лада."
+		_info_label.text += " Аккорд с первой вкладки входит в этот лад не полностью — на редактор это не влияет: аккорды шагов строятся по ступеням выбранного лада."
 
-	_tempo_spin.set_block_signals(true)
-	_tempo_spin.value = float(state.bpm)
-	_tempo_spin.set_block_signals(false)
-
-	for bar in range(BARS):
-		_fill_chord_options(bar, tonic, mode_id, flat)
-		_rebuild_melody_options(bar, tonic, mode_id, flat)
+	_rebuild_cards(tonic, mode_id, flat)
 	_update_summary()
 	_updating = false
 
-func _fill_chord_options(bar: int, tonic: int, mode_id: String, flat: bool) -> void:
-	var btn = _chord_options[bar]
+func _fill_chord_options(card: Dictionary, step_index: int, tonic: int, mode_id: String, flat: bool) -> void:
+	var btn: OptionButton = card["chord_btn"]
 	btn.set_block_signals(true)
 	btn.clear()
 	btn.add_item("— нет аккорда")
@@ -179,7 +239,7 @@ func _fill_chord_options(bar: int, tonic: int, mode_id: String, flat: bool) -> v
 		var chord_label = Theory.chord_symbol_from_type(int(triad["root_pc"]), triad["type"], flat)
 		btn.add_item("%s — %s" % [Theory.degree_roman(deg), chord_label])
 		btn.set_item_metadata(btn.item_count - 1, deg)
-	var selected_degree = int(state.phrase.get_chord_degree(bar))
+	var selected_degree = state.phrase.get_chord_degree(step_index)
 	_select_meta(btn, selected_degree)
 	var chord_color = UiTheme.MUTED
 	if selected_degree >= 0:
@@ -188,123 +248,241 @@ func _fill_chord_options(bar: int, tonic: int, mode_id: String, flat: bool) -> v
 		btn.add_theme_color_override(color_name, chord_color)
 	btn.set_block_signals(false)
 
-func _rebuild_melody_options(bar: int, tonic: int, mode_id: String, flat: bool) -> void:
+func _update_voicing_label(card: Dictionary, step_index: int, tonic: int, mode_id: String, flat: bool) -> void:
+	var label: Label = card["voicing_label"]
+	var degree = state.phrase.get_chord_degree(step_index)
+	if degree < 0:
+		label.text = "Аккорд не выбран"
+		label.add_theme_color_override("font_color", UiTheme.MUTED)
+		return
+	var uniform = _uniform_toggle.button_pressed
+	var midis = state.phrase.chord_midis(tonic, mode_id, degree, int(state.chord_octave), uniform)
+	var inv = 0
+	if uniform:
+		var triad = Theory.degree_triad(tonic, mode_id, degree)
+		inv = Theory.voicing_inversion(triad["pcs"], midis)
+	label.text = "Звучит: %s · %s" % [_midi_names(midis, flat), Theory.inversion_name(inv)]
+	label.add_theme_color_override("font_color", UiTheme.CHORD_FG)
+
+func _midi_names(midis: Array, flat: bool) -> String:
+	var names = []
+	for midi in midis:
+		names.append(Theory.midi_note_label(int(midi), flat))
+	return ", ".join(names)
+
+func _fill_melody_options(card: Dictionary, step_index: int, tonic: int, mode_id: String, flat: bool) -> void:
+	var btn: OptionButton = card["melody_btn"]
 	var scale_notes = Theory.scale_pcs(tonic, mode_id)
-	var chord_pcs = state.phrase.get_chord_pcs(bar, tonic, mode_id)
-	for beat in range(BEATS):
-		var btn = _melody_options[bar * BEATS + beat]
-		btn.set_block_signals(true)
-		btn.clear()
-		btn.add_item("— пауза")
-		btn.set_item_metadata(0, -1)
-		for pc in scale_notes:
-			var pc_int = int(pc)
-			var status = Recommendations.beat_status(pc_int, chord_pcs, scale_notes)
-			var key = str(status["key"])
-			var marker = "●"
-			if key == "tension" or key == "no_chord":
-				marker = "○"
-			elif key == "outside":
-				marker = "!"
-			var status_text = str(status["label"])
-			if key == "no_chord":
-				status_text = "без оценки"
-			btn.add_item("%s %s — %s" % [marker, Theory.note_label(pc_int, flat), status_text])
-			btn.set_item_metadata(btn.item_count - 1, pc_int)
-		var current = int(state.phrase.get_melody(bar, beat))
-		if current >= 0 and not (current in scale_notes):
-			btn.add_item("! %s — вне лада" % Theory.note_label(current, flat))
-			btn.set_item_metadata(btn.item_count - 1, current)
-		_select_meta(btn, current)
-		var text_color = UiTheme.MUTED
-		var detail = "пауза."
-		if current >= 0:
-			var current_status = Recommendations.beat_status(current, chord_pcs, scale_notes)
-			var current_key = str(current_status["key"])
-			detail = str(current_status["detail"])
-			if current_key == "stable":
-				text_color = UiTheme.CHORD_FG
-			elif current_key == "outside":
-				text_color = UiTheme.DANGER_FG
-			else:
-				text_color = UiTheme.SCALE_FG
-		for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			btn.add_theme_color_override(color_name, text_color)
-		btn.tooltip_text = "Нота на долю: ● входит в аккорд, ○ другая нота лада, ! вне лада. Сейчас: " + detail
-		btn.set_block_signals(false)
+	var chord_pcs = state.phrase.get_chord_pcs(step_index, tonic, mode_id)
+	btn.set_block_signals(true)
+	btn.clear()
+	btn.add_item("— пауза")
+	btn.set_item_metadata(0, -1)
+	for pc in scale_notes:
+		var pc_int = int(pc)
+		var status = Recommendations.step_status(pc_int, chord_pcs, scale_notes)
+		var key = str(status["key"])
+		var marker = "●"
+		if key == "tension" or key == "no_chord":
+			marker = "○"
+		elif key == "outside":
+			marker = "!"
+		var status_text = str(status["label"])
+		if key == "no_chord":
+			status_text = "без оценки"
+		btn.add_item("%s %s — %s" % [marker, Theory.note_label(pc_int, flat), status_text])
+		btn.set_item_metadata(btn.item_count - 1, pc_int)
+	var current = state.phrase.get_melody(step_index)
+	if current >= 0 and not (current in scale_notes):
+		btn.add_item("! %s — вне лада" % Theory.note_label(current, flat))
+		btn.set_item_metadata(btn.item_count - 1, current)
+	_select_meta(btn, current)
+	_style_melody_button(btn, current, chord_pcs, scale_notes)
+	btn.set_block_signals(false)
+
+func _style_melody_button(btn: OptionButton, current: int, chord_pcs: Array, scale_notes: Array) -> void:
+	var text_color = UiTheme.MUTED
+	var detail = "пауза."
+	if current >= 0:
+		var current_status = Recommendations.step_status(current, chord_pcs, scale_notes)
+		var current_key = str(current_status["key"])
+		detail = str(current_status["detail"])
+		if current_key == "stable":
+			text_color = UiTheme.CHORD_FG
+		elif current_key == "outside":
+			text_color = UiTheme.DANGER_FG
+		else:
+			text_color = UiTheme.SCALE_FG
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		btn.add_theme_color_override(color_name, text_color)
+	btn.tooltip_text = "Нота мелодии: ● входит в аккорд, ○ другая нота лада, ! вне лада. Сейчас: " + detail
 
 func _update_summary() -> void:
 	var analysis = Recommendations.analyze_phrase(state.phrase, int(state.root_pc), str(state.mode_id))
-	var lines = ["Приблизительная сводка по тактам (только совпадение нот с аккордом, не оценка музыкальности):"]
-	for bar in range(BARS):
-		var counts = analysis["bar_counts"][bar]
-		var parts = []
-		if int(counts["stable"]) > 0:
-			parts.append("устойчиво: %d" % int(counts["stable"]))
-		if int(counts["tension"]) > 0:
-			parts.append("напряжение: %d" % int(counts["tension"]))
-		if int(counts["outside"]) > 0:
-			parts.append("вне лада: %d" % int(counts["outside"]))
-		if int(counts["no_chord"]) > 0:
-			parts.append("нет аккорда: %d" % int(counts["no_chord"]))
-		if int(counts["rest"]) == BEATS:
-			parts.append("пусто")
-		elif parts.is_empty():
-			parts.append("только паузы")
-		lines.append("Такт %d: %s." % [bar + 1, ", ".join(parts)])
-	_summary_label.text = "\n".join(lines)
+	var step_counts = analysis["step_counts"]
+	var group_keys = ["stable", "tension", "outside", "no_chord"]
+	var groups = {"stable": [], "tension": [], "outside": [], "no_chord": []}
+	for i in range(step_counts.size()):
+		var counts = step_counts[i]
+		for key in group_keys:
+			if int(counts[key]) > 0:
+				groups[key].append(str(i + 1))
+				break
+	var parts = []
+	if groups["stable"].size() > 0:
+		parts.append("Устойчиво: шаги %s" % ", ".join(groups["stable"]))
+	if groups["tension"].size() > 0:
+		parts.append("Напряжение: шаги %s" % ", ".join(groups["tension"]))
+	if groups["outside"].size() > 0:
+		parts.append("Вне лада: шаги %s" % ", ".join(groups["outside"]))
+	if groups["no_chord"].size() > 0:
+		parts.append("Без аккорда: шаги %s" % ", ".join(groups["no_chord"]))
+	var header = "Приблизительная сводка (только совпадение нот с аккордом шага, не оценка музыкальности):"
+	if parts.is_empty():
+		if state.phrase.has_content():
+			_summary_label.text = header + "\nДобавьте ноты мелодии, чтобы увидеть устойчивость и напряжение."
+		else:
+			_summary_label.text = header + "\nФраза пока пуста: добавьте аккорды и ноты."
+	else:
+		_summary_label.text = header + "\n" + ". ".join(parts) + "."
 
-func _on_chord_selected(index: int, bar: int) -> void:
+func _on_chord_selected(index: int, card: Dictionary) -> void:
 	if _updating:
 		return
-	var degree = int(_chord_options[bar].get_item_metadata(index))
-	state.phrase.set_chord(bar, degree)
-	call_deferred("_refresh_bar_after_edit", bar)
+	var step_index = _card_index(card)
+	if step_index < 0:
+		return
+	var degree = int(card["chord_btn"].get_item_metadata(index))
+	state.phrase.set_chord(step_index, degree)
+	var tonic = int(state.root_pc)
+	var mode_id = str(state.mode_id)
+	var flat = bool(state.flat_display)
+	_update_voicing_label(card, step_index, tonic, mode_id, flat)
+	_fill_melody_options(card, step_index, tonic, mode_id, flat)
+	_update_summary()
 
-func _on_melody_selected(index: int, bar: int, beat: int) -> void:
+func _on_melody_selected(index: int, card: Dictionary) -> void:
 	if _updating:
 		return
-	var pc = int(_melody_options[bar * BEATS + beat].get_item_metadata(index))
-	state.phrase.set_melody(bar, beat, pc)
-	call_deferred("_refresh_bar_after_edit", bar)
-
-func _refresh_bar_after_edit(bar: int) -> void:
-	if _grid == null:
+	var step_index = _card_index(card)
+	if step_index < 0:
 		return
+	var pc = int(card["melody_btn"].get_item_metadata(index))
+	state.phrase.set_melody(step_index, pc)
+	var tonic = int(state.root_pc)
+	var mode_id = str(state.mode_id)
+	var scale_notes = Theory.scale_pcs(tonic, mode_id)
+	var chord_pcs = state.phrase.get_chord_pcs(step_index, tonic, mode_id)
+	_style_melody_button(card["melody_btn"], state.phrase.get_melody(step_index), chord_pcs, scale_notes)
+	_update_summary()
+
+func _on_add_pressed() -> void:
+	if _updating:
+		return
+	if _phrase_playing:
+		if audio != null:
+			audio.stop()
+		_phrase_playing = false
+		_message_label.text = "Остановлено."
+		_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
+	var new_index = state.phrase.add_step()
 	_updating = true
-	_rebuild_melody_options(bar, int(state.root_pc), str(state.mode_id), bool(state.flat_display))
+	var card = _add_card(new_index, int(state.root_pc), str(state.mode_id), bool(state.flat_display))
+	_renumber_cards()
 	_update_summary()
 	_updating = false
+	call_deferred("_scroll_to_card", card["panel"])
 
-func _on_tempo_changed(value: float) -> void:
+func _scroll_to_card(panel: Control) -> void:
+	if panel != null and is_instance_valid(panel):
+		ensure_control_visible(panel)
+
+func _on_delete_pressed(card: Dictionary) -> void:
 	if _updating:
 		return
-	state.bpm = clampi(int(round(value)), 50, 160)
+	var step_index = _card_index(card)
+	if step_index < 0 or _step_cards.size() <= 1:
+		return
+	if _phrase_playing:
+		if audio != null:
+			audio.stop()
+		_phrase_playing = false
+		_message_label.text = "Остановлено."
+		_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
+	state.phrase.remove_step(step_index)
+	_updating = true
+	_step_cards.remove_at(step_index)
+	var panel = card["panel"]
+	_steps_flow.remove_child(panel)
+	panel.queue_free()
+	_renumber_cards()
+	_update_summary()
+	_updating = false
 
 func _on_play_pressed() -> void:
 	if audio == null:
 		return
-	var events = state.phrase.to_events(int(state.root_pc), str(state.mode_id))
-	if events.is_empty():
+	if not state.phrase.has_content():
+		_phrase_playing = false
 		_message_label.text = "Фраза пуста: добавьте аккорд или ноту."
 		_message_label.add_theme_color_override("font_color", UiTheme.TENSION)
 		return
-	audio.play_phrase(events, float(state.bpm))
-	_message_label.text = "Звучит фраза (темп %d BPM)." % int(state.bpm)
+	var loop_enabled = _loop_toggle.button_pressed
+	var uniform = _uniform_toggle.button_pressed
+	var steps = state.phrase.to_steps(int(state.root_pc), str(state.mode_id), int(state.chord_octave), int(state.melody_octave), uniform)
+	audio.play_steps(steps, loop_enabled)
+	_phrase_playing = true
+	var ending = "фраза повторяется по кругу до нажатия «Стоп»."
+	if not loop_enabled:
+		ending = "последний шаг звучит до конца сэмпла."
+	var voicing_note = "аккорды — в одной октаве"
+	if not uniform:
+		voicing_note = "аккорды — основной вид"
+	_message_label.text = "Звучит последовательность: шагов %d (аккорды — октава %d, %s; мелодия — октава %d). Шаги сменяются каждые 2.5 с; %s" % [steps.size(), int(state.chord_octave), voicing_note, int(state.melody_octave), ending]
 	_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
+
+func _on_loop_toggled(enabled: bool) -> void:
+	if audio != null:
+		audio.set_loop(enabled)
+
+func _on_uniform_toggled(_enabled: bool) -> void:
+	if _updating:
+		return
+	if _phrase_playing:
+		if audio != null:
+			audio.stop()
+		_phrase_playing = false
+		_message_label.text = "Остановлено."
+		_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
+	_updating = true
+	var tonic = int(state.root_pc)
+	var mode_id = str(state.mode_id)
+	var flat = bool(state.flat_display)
+	for i in range(_step_cards.size()):
+		_update_voicing_label(_step_cards[i], i, tonic, mode_id, flat)
+	_updating = false
 
 func _on_stop_pressed() -> void:
 	if audio != null:
 		audio.stop()
+	_phrase_playing = false
 	_message_label.text = "Остановлено."
 	_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
 
 func _on_clear_pressed() -> void:
 	if _updating:
 		return
-	state.phrase.clear()
 	if audio != null:
 		audio.stop()
+	_phrase_playing = false
+	state.phrase.clear()
 	_message_label.text = "Фраза очищена."
 	_message_label.add_theme_color_override("font_color", UiTheme.MUTED)
 	refresh()
+
+func _on_audio_finished() -> void:
+	if not _phrase_playing:
+		return
+	_phrase_playing = false
+	_message_label.text = "Прослушивание завершено."
+	_message_label.add_theme_color_override("font_color", UiTheme.MUTED)

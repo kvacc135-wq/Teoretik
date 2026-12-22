@@ -2,6 +2,9 @@ extends RefCounted
 
 const MusicData = preload("res://scripts/music/music_data.gd")
 const ROMANS = ["I", "II", "III", "IV", "V", "VI", "VII"]
+const INVERSION_NAMES = ["Основной вид", "1-е обращение", "2-е обращение", "3-е обращение"]
+const MIN_OCTAVE := 3
+const MAX_OCTAVE := 5
 
 static func wrap12(value: int) -> int:
 	return ((value % 12) + 12) % 12
@@ -20,6 +23,78 @@ static func ru_name(pc: int, flat: bool = false) -> String:
 
 static func note_label(pc: int, flat: bool = false) -> String:
 	return "%s (%s)" % [ru_name(pc, flat), short_name(pc, flat)]
+
+static func note_midi(pc: int, octave: int) -> int:
+	# Научная нотация: C4 = 60, C3 = 48, C5 = 72.
+	return 12 * (octave + 1) + wrap12(pc)
+
+static func midi_note_label(midi: int, flat: bool = false) -> String:
+	var octave = int(midi / 12) - 1
+	return "%s%d" % [short_name(wrap12(midi), flat), octave]
+
+static func chord_tone_count(chord_id: String) -> int:
+	var chord = MusicData.chord_by_id(chord_id)
+	return int(chord["intervals"].size())
+
+static func inversion_name(inversion: int) -> String:
+	return INVERSION_NAMES[clampi(inversion, 0, INVERSION_NAMES.size() - 1)]
+
+static func inversion_midis(root_pc: int, chord_id: String, inversion: int, octave: int) -> Array:
+	var chord = MusicData.chord_by_id(chord_id)
+	var intervals = chord["intervals"]
+	var count = intervals.size()
+	if count <= 0:
+		return []
+	var inv = clampi(inversion, 0, count - 1)
+	var base_midi = note_midi(root_pc, octave)
+	var result = []
+	for j in range(count):
+		var tone_index = inv + j
+		var value = int(intervals[tone_index % count])
+		if tone_index >= count:
+			value += 12
+		result.append(base_midi + value)
+	return result
+
+static func chord_tone_role(chord_id: String, tone_index: int) -> String:
+	var chord = MusicData.chord_by_id(chord_id)
+	var intervals = chord["intervals"]
+	var count = intervals.size()
+	if count <= 0:
+		return "нота аккорда"
+	var index = clampi(tone_index, 0, count - 1)
+	if index == 0:
+		return "основной тон"
+	if count >= 4 and index == 3:
+		return "септима"
+	if index == 2:
+		return "квинта"
+	if index == 1:
+		var iv = int(intervals[1])
+		if iv == 2:
+			return "секунда"
+		if iv == 3 or iv == 4:
+			return "терция"
+		if iv == 5:
+			return "кварта"
+	return "нота аккорда"
+
+static func window_chord_midis(pcs: Array, octave: int) -> Array:
+	var window_start = note_midi(0, octave)
+	var result = []
+	for pc in pcs:
+		result.append(window_start + wrap12(int(pc)))
+	result.sort()
+	return result
+
+static func voicing_inversion(pcs_in_root_order: Array, midis: Array) -> int:
+	if midis.is_empty():
+		return 0
+	var bass_pc = wrap12(int(midis[0]))
+	for i in range(pcs_in_root_order.size()):
+		if wrap12(int(pcs_in_root_order[i])) == bass_pc:
+			return i
+	return 0
 
 static func chord_pcs(root_pc: int, chord_id: String) -> Array:
 	var chord = MusicData.chord_by_id(chord_id)

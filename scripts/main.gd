@@ -15,6 +15,8 @@ var audio = null
 var tabs: TabContainer = null
 var header_info: Label = null
 var flat_toggle: CheckButton = null
+var _chord_octave_opt: OptionButton = null
+var _melody_octave_opt: OptionButton = null
 var tab_list: Array = []
 var _syncing_header = false
 var _refresh_queued = false
@@ -26,6 +28,7 @@ func _ready() -> void:
 	audio = AudioService.new()
 	add_child(audio)
 	_build_ui()
+	_sync_octave_controls()
 	state.changed.connect(_on_state_changed)
 	_refresh_header()
 
@@ -71,6 +74,24 @@ func _build_ui() -> void:
 	header_info = UiTheme.make_label("", 15, UiTheme.CHORD, true)
 	root_box.add_child(header_info)
 
+	var octave_row = HBoxContainer.new()
+	octave_row.add_theme_constant_override("separation", 8)
+	root_box.add_child(octave_row)
+	octave_row.add_child(UiTheme.make_label("Октава аккордов:", 14, UiTheme.MUTED, false))
+	_chord_octave_opt = _make_octave_option()
+	_chord_octave_opt.tooltip_text = "Октава аккордов на вкладке «Нота и аккорд» и в редакторе фразы. Корень аккорда берётся в этой октаве, остальные ноты строятся вверх. 4 = C4–B4 (по умолчанию)."
+	_chord_octave_opt.item_selected.connect(_on_chord_octave_selected)
+	octave_row.add_child(_chord_octave_opt)
+	octave_row.add_child(UiTheme.make_label("Октава мелодии:", 14, UiTheme.MUTED, false))
+	_melody_octave_opt = _make_octave_option()
+	_melody_octave_opt.tooltip_text = "Октава мелодии в редакторе фразы и одиночной ноты на вкладке «Нота и аккорд». 4 = C4–B4 (по умолчанию)."
+	_melody_octave_opt.item_selected.connect(_on_melody_octave_selected)
+	octave_row.add_child(_melody_octave_opt)
+	var octave_hint = UiTheme.make_label("Аккорд — вверх от корня. В октаве 5 ноты выше B5 звучат со сдвигом ×2 (короче).", 13, UiTheme.MUTED)
+	octave_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	octave_hint.tooltip_text = "Октава 4 — C4–B4 без сдвига сэмплов. Октава 5 использует сдвиг ×2 только для нот выше B5: они звучат выше, но короче примерно вдвое."
+	octave_row.add_child(octave_hint)
+
 	tabs = TabContainer.new()
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -98,6 +119,34 @@ func _refresh_header() -> void:
 		Theory.mode_label(state.root_pc, state.mode_id, state.flat_display)
 	]
 
+func _make_octave_option() -> OptionButton:
+	var option = OptionButton.new()
+	option.custom_minimum_size = Vector2(64, 0)
+	for value in range(Theory.MIN_OCTAVE, Theory.MAX_OCTAVE + 1):
+		option.add_item(str(value))
+		option.set_item_metadata(option.item_count - 1, value)
+	return option
+
+func _select_octave(option: OptionButton, octave: int) -> void:
+	option.set_block_signals(true)
+	for i in range(option.item_count):
+		if int(option.get_item_metadata(i)) == octave:
+			option.select(i)
+			break
+	option.set_block_signals(false)
+
+func _sync_octave_controls() -> void:
+	if _chord_octave_opt == null or _melody_octave_opt == null:
+		return
+	_select_octave(_chord_octave_opt, int(state.chord_octave))
+	_select_octave(_melody_octave_opt, int(state.melody_octave))
+
+func _on_chord_octave_selected(index: int) -> void:
+	state.set_chord_octave(int(_chord_octave_opt.get_item_metadata(index)))
+
+func _on_melody_octave_selected(index: int) -> void:
+	state.set_melody_octave(int(_melody_octave_opt.get_item_metadata(index)))
+
 func _on_flat_toggled(pressed: bool) -> void:
 	if _syncing_header:
 		return
@@ -107,6 +156,7 @@ func _on_state_changed(_what: String) -> void:
 	_syncing_header = true
 	flat_toggle.button_pressed = state.flat_display
 	_syncing_header = false
+	_sync_octave_controls()
 	_refresh_header()
 	# Перерисовываем вкладки отложенно, чтобы не менять содержимое списка
 	# внутри его же сигнала item_selected.
