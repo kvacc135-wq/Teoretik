@@ -5,6 +5,26 @@ const ROMANS = ["I", "II", "III", "IV", "V", "VI", "VII"]
 const INVERSION_NAMES = ["Основной вид", "1-е обращение", "2-е обращение", "3-е обращение"]
 const MIN_OCTAVE := 3
 const MAX_OCTAVE := 5
+const INTERVAL_INFO = {
+	"большая секунда": {"short": "б.2", "family": "second"},
+	"малая терция": {"short": "м.3", "family": "third"},
+	"большая терция": {"short": "б.3", "family": "third"},
+	"чистая кварта": {"short": "ч.4", "family": "fourth"},
+	"увеличенная кварта": {"short": "ув.4", "family": "fourth"},
+	"уменьшённая квинта": {"short": "ум.5", "family": "fifth"},
+	"чистая квинта": {"short": "ч.5", "family": "fifth"},
+	"увеличенная квинта": {"short": "ув.5", "family": "fifth"},
+	"уменьшённая септима": {"short": "ум.7", "family": "seventh"},
+	"малая септима": {"short": "м.7", "family": "seventh"},
+	"большая септима": {"short": "б.7", "family": "seventh"}
+}
+const INTERVAL_FAMILY_INFO = [
+	{"key": "second", "title": "Секунда", "steps": 2, "steps_text": "2 ступени", "semitones": "1–2 полутона"},
+	{"key": "third", "title": "Терция", "steps": 3, "steps_text": "3 ступени", "semitones": "3–4 полутона"},
+	{"key": "fourth", "title": "Кварта", "steps": 4, "steps_text": "4 ступени", "semitones": "5–6 полутонов"},
+	{"key": "fifth", "title": "Квинта", "steps": 5, "steps_text": "5 ступеней", "semitones": "6–8 полутонов"},
+	{"key": "seventh", "title": "Септима", "steps": 7, "steps_text": "7 ступеней", "semitones": "9–11 полутонов"}
+]
 
 static func wrap12(value: int) -> int:
 	return ((value % 12) + 12) % 12
@@ -29,7 +49,7 @@ static func note_midi(pc: int, octave: int) -> int:
 	return 12 * (octave + 1) + wrap12(pc)
 
 static func midi_note_label(midi: int, flat: bool = false) -> String:
-	var octave = int(midi / 12) - 1
+	var octave = floori(float(midi) / 12.0) - 1
 	return "%s%d" % [short_name(wrap12(midi), flat), octave]
 
 static func chord_tone_count(chord_id: String) -> int:
@@ -95,6 +115,43 @@ static func voicing_inversion(pcs_in_root_order: Array, midis: Array) -> int:
 		if wrap12(int(pcs_in_root_order[i])) == bass_pc:
 			return i
 	return 0
+
+static func interval_short(interval_name: String) -> String:
+	var info = INTERVAL_INFO.get(interval_name, {})
+	if info.is_empty():
+		return ""
+	return str(info.get("short", ""))
+
+static func interval_family(interval_name: String) -> String:
+	if interval_name == "основной тон":
+		return "root"
+	var info = INTERVAL_INFO.get(interval_name, {})
+	if info.is_empty():
+		return ""
+	return str(info.get("family", ""))
+
+static func semitones_text(count: int) -> String:
+	var n = absi(count)
+	if n % 100 >= 11 and n % 100 <= 14:
+		return "%d полутонов" % count
+	var last = n % 10
+	if last == 1:
+		return "%d полутон" % count
+	if last >= 2 and last <= 4:
+		return "%d полутона" % count
+	return "%d полутонов" % count
+
+static func chord_root_intervals(chord_id: String) -> Array:
+	var chord = MusicData.chord_by_id(chord_id)
+	if chord.has("root_intervals"):
+		return chord["root_intervals"]
+	return []
+
+static func chord_step_intervals(chord_id: String) -> Array:
+	var chord = MusicData.chord_by_id(chord_id)
+	if chord.has("step_intervals"):
+		return chord["step_intervals"]
+	return []
 
 static func chord_pcs(root_pc: int, chord_id: String) -> Array:
 	var chord = MusicData.chord_by_id(chord_id)

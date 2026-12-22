@@ -6,17 +6,20 @@ const Recommendations = preload("res://scripts/music/recommendations.gd")
 const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 const SampleBank = preload("res://scripts/audio/sample_bank.gd")
 const AppState = preload("res://scripts/app_state.gd")
+const Guitar = preload("res://scripts/music/guitar.gd")
 
 var _passed := 0
 var _failed := 0
 
 func _initialize() -> void:
 	_test_theory()
+	_test_intervals()
 	_test_compatibility()
 	_test_degrees()
 	_test_app_state()
 	_test_phrase()
 	_test_samples()
+	_test_guitar()
 	print("")
 	if _failed == 0:
 		print("ВСЕ ТЕСТЫ ПРОЙДЕНЫ: %d" % _passed)
@@ -182,6 +185,34 @@ func _test_theory() -> void:
 	_eq(Theory.voicing_inversion([0, 4, 7], [60, 64, 67]), 0, "инверсия C major в окне")
 	_eq(Theory.voicing_inversion([11, 3, 6], [63, 66, 71]), 1, "инверсия B major в окне")
 	_eq(Theory.voicing_inversion([5, 9, 0], [60, 65, 69]), 2, "инверсия F major в окне")
+
+func _test_intervals() -> void:
+	print("--- Интервалы ---")
+	_eq_arr(Theory.chord_root_intervals("dim7"), ["основной тон", "малая терция", "уменьшённая квинта", "уменьшённая септима"], "Cdim7: интервалы от корня")
+	_eq_arr(Theory.chord_step_intervals("dim7"), ["малая терция", "малая терция", "малая терция"], "Cdim7: шаги между нотами")
+	_eq(Theory.interval_short("уменьшённая септима"), "ум.7", "короткое имя ум.7")
+	_eq(Theory.interval_short("большая терция"), "б.3", "короткое имя б.3")
+	_eq(Theory.interval_family("чистая кварта"), "fourth", "семейство кварты")
+	_eq(Theory.interval_family("основной тон"), "root", "семейство корня")
+	_eq(Theory.semitones_text(1), "1 полутон", "1 полутон")
+	_eq(Theory.semitones_text(3), "3 полутона", "3 полутона")
+	_eq(Theory.semitones_text(5), "5 полутонов", "5 полутонов")
+	_eq(Theory.semitones_text(11), "11 полутонов", "11 полутонов")
+	var all_known = true
+	var sizes_ok = true
+	for chord in MusicData.CHORD_TYPES:
+		var root_names = Theory.chord_root_intervals(str(chord["id"]))
+		var step_names = Theory.chord_step_intervals(str(chord["id"]))
+		if root_names.size() != chord["intervals"].size() or step_names.size() != chord["intervals"].size() - 1:
+			sizes_ok = false
+		for i in range(root_names.size()):
+			if i > 0 and Theory.interval_short(str(root_names[i])) == "":
+				all_known = false
+		for i in range(step_names.size()):
+			if Theory.interval_short(str(step_names[i])) == "":
+				all_known = false
+	_ok(sizes_ok, "размеры root_intervals/step_intervals совпадают с числом тонов")
+	_ok(all_known, "все интервалы аккордов есть в INTERVAL_INFO")
 
 func _test_compatibility() -> void:
 	print("--- Совместимость ---")
@@ -444,6 +475,72 @@ func _test_phrase() -> void:
 	_ok(not p.has_content(), "очистка фразы")
 	_eq(p.step_count(), 4, "очистка возвращает 4 пустых шага")
 	_eq_arr(p.to_steps(0, "ionian")[0]["chord_midis"], [], "после очистки шаг пуст")
+
+func _check_position(midi: int, expected_string: int, expected_fret: int, label: String) -> void:
+	var pos = Guitar.melody_position(midi)
+	_eq(int(pos.get("string", -1)), expected_string, label + ": струна")
+	_eq(int(pos.get("fret", -1)), expected_fret, label + ": лад")
+
+func _test_guitar() -> void:
+	print("--- Гитара ---")
+	var expected_major = {
+		0: [-1, 3, 2, 0, 1, 0],
+		2: [-1, -1, 0, 2, 3, 2],
+		4: [0, 2, 2, 1, 0, 0],
+		5: [1, 3, 3, 2, 1, 1],
+		7: [3, 2, 0, 0, 0, 3],
+		9: [-1, 0, 2, 2, 2, 0],
+		10: [-1, 1, 3, 3, 3, 1],
+		11: [-1, 2, 4, 4, 4, 2]
+	}
+	for root in expected_major.keys():
+		_eq_arr(Guitar.fingering(int(root), "major"), expected_major[root], "major pc %d" % int(root))
+	var expected_minor = {
+		2: [-1, -1, 0, 2, 3, 1],
+		4: [0, 2, 2, 0, 0, 0],
+		7: [3, 1, 0, 0, 3, 3],
+		9: [-1, 0, 2, 2, 1, 0]
+	}
+	for root in expected_minor.keys():
+		_eq_arr(Guitar.fingering(int(root), "minor"), expected_minor[root], "minor pc %d" % int(root))
+	_eq_arr(Guitar.fingering(0, "dim"), [2, 3, 1, -1, -1, -1], "Cdim fingering")
+
+	var shapes_ok = true
+	for root in range(12):
+		for quality in ["major", "minor", "dim"]:
+			var shape = Guitar.fingering(root, quality)
+			if shape.size() != 6:
+				shapes_ok = false
+				_ok(false, "форма %s:%d должна иметь 6 струн" % [quality, root])
+				continue
+			var chord_pcs = Theory.chord_pcs(root, quality)
+			var sounding = []
+			for string_index in range(6):
+				var fret = int(shape[string_index])
+				if fret < -1 or fret > 8:
+					shapes_ok = false
+					_ok(false, "форма %s:%d: лад %d вне диапазона -1..8" % [quality, root, fret])
+				if fret >= 0:
+					var pc = posmod(int(Guitar.OPEN_PC[string_index]) + fret, 12)
+					sounding.append(pc)
+					if not (pc in chord_pcs):
+						shapes_ok = false
+						_ok(false, "форма %s:%d: посторонняя нота pc %d" % [quality, root, pc])
+			for tone in chord_pcs:
+				if not (int(tone) in sounding):
+					shapes_ok = false
+					_ok(false, "форма %s:%d: нет тона pc %d" % [quality, root, int(tone)])
+	_ok(shapes_ok, "все 36 форм корректны: 6 струн, лады -1..8, только ноты аккорда, все тоны на месте")
+
+	_check_position(64, 1, 0, "MIDI 64")
+	_check_position(60, 2, 1, "MIDI 60")
+	_check_position(59, 2, 0, "MIDI 59")
+	_check_position(48, 5, 3, "MIDI 48")
+	_check_position(76, 1, 12, "MIDI 76")
+	_check_position(84, 1, 20, "MIDI 84")
+	_ok(Guitar.melody_position(85).is_empty(), "MIDI 85 не играется на первых 20 ладах")
+	_ok(Guitar.melody_position(94).is_empty(), "MIDI 94 не играется на первых 20 ладах")
+	_ok(Guitar.melody_position(39).is_empty(), "MIDI 39 ниже диапазона гитары")
 
 func _check_resolve(midi: int, expected_source: int, expected_pitch: float, label: String) -> void:
 	var resolved = SampleBank.resolve_midi(midi)

@@ -7,6 +7,7 @@ const MaterialTab = preload("res://scripts/ui/material_tab.gd")
 const ModesTab = preload("res://scripts/ui/modes_tab.gd")
 const DegreesTab = preload("res://scripts/ui/degrees_tab.gd")
 const PhraseTab = preload("res://scripts/ui/phrase_tab.gd")
+const GuitarTab = preload("res://scripts/ui/guitar_tab.gd")
 const MusicData = preload("res://scripts/music/music_data.gd")
 const Theory = preload("res://scripts/music/theory.gd")
 
@@ -101,6 +102,8 @@ func _build_ui() -> void:
 	_add_tab(ModesTab.new(), "Гаммы и лады")
 	_add_tab(DegreesTab.new(), "Ступени")
 	_add_tab(PhraseTab.new(), "Редактор фразы")
+	_add_tab(GuitarTab.new(), "Табулатура")
+	tabs.tab_changed.connect(_on_tab_changed)
 
 func _add_tab(tab, title: String) -> void:
 	tab.state = state
@@ -163,6 +166,13 @@ func _on_state_changed(_what: String) -> void:
 	if not _refresh_queued:
 		_refresh_queued = true
 		call_deferred("_refresh_all_tabs")
+
+func _on_tab_changed(tab_index: int) -> void:
+	if tab_index < 0 or tab_index >= tab_list.size():
+		return
+	var tab = tab_list[tab_index]
+	if tab.has_method("refresh"):
+		tab.refresh()
 
 func _refresh_all_tabs() -> void:
 	_refresh_queued = false

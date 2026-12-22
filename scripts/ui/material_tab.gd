@@ -8,6 +8,8 @@ var state = null
 var audio = null
 
 var _root_buttons: Array = []
+var _root_interval_labels: Array = []
+var _filter_btn: Button = null
 var _chord_option: OptionButton = null
 var _chord_desc: Label = null
 var _inversion_option: OptionButton = null
@@ -40,9 +42,23 @@ func _build() -> void:
 	var root_box = VBoxContainer.new()
 	root_box.add_theme_constant_override("separation", 8)
 	root_panel.add_child(root_box)
+	var root_header = HBoxContainer.new()
+	root_header.add_theme_constant_override("separation", 8)
+	root_box.add_child(root_header)
 	var root_title = UiTheme.make_label("1. Основная нота (тоника)", 17, UiTheme.TEXT, false)
 	root_title.tooltip_text = "Тоника — главная нота: относительно неё мы слушаем лад и строим аккорд. Она задаёт «точку отсчёта»."
-	root_box.add_child(root_title)
+	root_header.add_child(root_title)
+	var root_spacer = Control.new()
+	root_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_header.add_child(root_spacer)
+	_filter_btn = Button.new()
+	_filter_btn.toggle_mode = true
+	_filter_btn.button_pressed = false
+	_filter_btn.text = "Показать только ноты аккорда"
+	_filter_btn.tooltip_text = "Оставить в сетке только ноты выбранного аккорда на тех же местах и подписать интервалы от корня. Остальные ноты скрываются, их места сохраняются."
+	_filter_btn.toggled.connect(_on_filter_toggled)
+	root_header.add_child(_filter_btn)
+
 	var root_grid = GridContainer.new()
 	root_grid.columns = 6
 	root_grid.add_theme_constant_override("h_separation", 6)
@@ -50,6 +66,10 @@ func _build() -> void:
 	root_box.add_child(root_grid)
 	var group = ButtonGroup.new()
 	for pc in range(12):
+		var cell = VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 2)
+		root_grid.add_child(cell)
 		var btn = Button.new()
 		btn.toggle_mode = true
 		btn.button_group = group
@@ -57,8 +77,15 @@ func _build() -> void:
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.tooltip_text = "Выбрать эту ноту как основную (тонику)"
 		btn.pressed.connect(_on_root_pressed.bind(pc))
-		root_grid.add_child(btn)
+		cell.add_child(btn)
 		_root_buttons.append(btn)
+		var interval_label = UiTheme.make_label("", 12, UiTheme.MUTED, false)
+		interval_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		interval_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		interval_label.custom_minimum_size = Vector2(0, 18)
+		interval_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(interval_label)
+		_root_interval_labels.append(interval_label)
 
 	# Тип аккорда.
 	var chord_panel = UiTheme.make_panel(UiTheme.PANEL, 14, 12, 8)
@@ -159,6 +186,7 @@ func refresh() -> void:
 
 	var chord_pcs = Theory.chord_pcs(root, chord_id)
 	_refresh_inversion_options(chord_id, chord_pcs, flat)
+	_apply_root_filter(root, chord_id, chord_pcs, flat)
 
 	UiTheme.clear_children(_notes_flow)
 	for pc in chord_pcs:
@@ -180,6 +208,64 @@ func refresh() -> void:
 		int(state.chord_octave)
 	]
 	_sound_label.tooltip_text = "Ноты с октавами, которые реально прозвучат при нажатии кнопок ниже. В октаве 5 ноты выше B5 играются сэмплом на октаву ниже с ускорением ×2."
+
+func _apply_root_filter(root: int, chord_id: String, chord_pcs: Array, flat: bool) -> void:
+	if _filter_btn == null:
+		return
+	var filter_on = _filter_btn.button_pressed
+	if filter_on:
+		_filter_btn.text = "Показать все 12 нот"
+	else:
+		_filter_btn.text = "Показать только ноты аккорда"
+
+	var root_names = Theory.chord_root_intervals(chord_id)
+	var intervals = MusicData.chord_by_id(chord_id)["intervals"]
+	var chord_symbol = Theory.chord_symbol(root, chord_id, flat)
+
+	for pc in range(12):
+		var btn = _root_buttons[pc]
+		var label = _root_interval_labels[pc]
+		var found_index = -1
+		for i in range(chord_pcs.size()):
+			if int(chord_pcs[i]) == pc:
+				found_index = i
+				break
+		if filter_on and found_index < 0:
+			btn.modulate = Color(1, 1, 1, 0)
+			btn.disabled = true
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.text = ""
+			label.modulate = Color(1, 1, 1, 0)
+			continue
+
+		btn.modulate = Color(1, 1, 1, 1)
+		btn.disabled = false
+		btn.focus_mode = Control.FOCUS_ALL
+		btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		label.modulate = Color(1, 1, 1, 1)
+		if filter_on and found_index >= 0:
+			var interval_name = str(root_names[found_index]) if found_index < root_names.size() else "нота аккорда"
+			label.text = interval_name
+			var colors = UiTheme.interval_colors(Theory.interval_family(interval_name))
+			label.add_theme_color_override("font_color", colors[1])
+			if interval_name == "основной тон":
+				btn.tooltip_text = "Нота %s — основной тон (корень) аккорда %s." % [Theory.note_label(pc, flat), chord_symbol]
+			else:
+				btn.tooltip_text = "Нота %s: %s (%s) от корня, %s." % [
+					Theory.note_label(pc, flat),
+					interval_name,
+					Theory.interval_short(interval_name),
+					Theory.semitones_text(int(intervals[found_index]))
+				]
+		else:
+			label.text = ""
+			btn.tooltip_text = "Выбрать эту ноту как основную (тонику)"
+
+func _on_filter_toggled(_enabled: bool) -> void:
+	if _chord_title == null or state == null:
+		return
+	refresh()
 
 func _refresh_inversion_options(chord_id: String, chord_pcs: Array, flat: bool) -> void:
 	_inversion_option.set_block_signals(true)

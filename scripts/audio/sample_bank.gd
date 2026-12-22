@@ -11,7 +11,7 @@ static func filename_for_midi(midi: int) -> String:
 	if midi < FIRST_MIDI or midi > LAST_MIDI:
 		return ""
 	var index = midi - FIRST_MIDI
-	var octave = 3 + int(index / 12)
+	var octave = 3 + floori(float(index) / 12.0)
 	var note_number = (index % 12) + 1
 	return "%d%d.wav" % [octave, note_number]
 

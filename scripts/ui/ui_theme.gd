@@ -107,6 +107,21 @@ static func role_colors(role_key: String) -> Array:
 		return [PURPLE_BG, PURPLE_FG]
 	return [PANEL_ALT, TEXT]
 
+static func interval_colors(family: String) -> Array:
+	if family == "second":
+		return [Color(0.080, 0.250, 0.250), Color(0.550, 0.920, 0.860)]
+	if family == "third":
+		return [SCALE_BG, SCALE_FG]
+	if family == "fourth":
+		return [Color(0.110, 0.260, 0.160), Color(0.640, 0.910, 0.680)]
+	if family == "fifth":
+		return [Color(0.220, 0.160, 0.350), Color(0.840, 0.760, 1.000)]
+	if family == "seventh":
+		return [TENSION_BG, TENSION_FG]
+	if family == "root":
+		return [CHORD_BG, CHORD_FG]
+	return [PANEL_ALT, TEXT]
+
 static func clear_children(node: Node) -> void:
 	for child in node.get_children():
 		node.remove_child(child)
