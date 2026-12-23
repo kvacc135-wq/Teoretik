@@ -3,7 +3,7 @@ extends RefCounted
 # Индексы 0..5 соответствуют струнам 6,5,4,3,2,1 (низкая E -> высокая e).
 const OPEN_MIDI = [40, 45, 50, 55, 59, 64]
 const OPEN_PC = [4, 9, 2, 7, 11, 4]
-const MAX_FRET = 20
+const MAX_FRET = 12
 
 const CURATED_SHAPES = {
 	"major:0": [-1, 3, 2, 0, 1, 0],

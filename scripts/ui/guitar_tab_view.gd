@@ -1,6 +1,7 @@
 extends Control
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
 
 const GUTTER := 64.0
 const COL_WIDTH := 74.0
@@ -58,7 +59,7 @@ func _draw() -> void:
 	for i in range(columns.size()):
 		var column = columns[i]
 		var center_x = gutter + (float(i) + 0.5) * col_width
-		var step_text = "Шаг %d" % int(column.get("step", i + 1))
+		var step_text = Loc.t("Шаг {n}", "Step {n}", {"n": int(column.get("step", i + 1))})
 		_draw_text_centered(font, step_text, center_x, 16.0 * factor, UiTheme.scaled_size(11), UiTheme.MUTED)
 		var tone = str(column.get("tone", "chord"))
 		var label_color = UiTheme.CHORD_FG if tone == "chord" else UiTheme.SCALE_FG

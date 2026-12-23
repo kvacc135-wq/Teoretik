@@ -6,6 +6,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const HelpLink = preload("res://scripts/ui/help_link.gd")
 const GlossaryText = preload("res://scripts/ui/glossary_text.gd")
 const HelpContent = preload("res://scripts/help/help_content.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
 
 var state = null
 var audio = null
@@ -26,7 +27,7 @@ func refresh() -> void:
 
 func _make_intro() -> GlossaryText:
 	var text = GlossaryText.new()
-	text.setup("Здесь собрана теория музыки, которая помогает пользоваться приложением и расти дальше. Главы идут последовательно: основы звука и нот, интервалы, аккорды, лады и тональности, кварто-квинтовый круг, гармония, ритм, гитара и практика. Термины-ссылки в тексте меняют цвет при наведении, а по клику открывают нужную статью. Кнопка «← Назад» возвращает на вкладку, с которой вы пришли. Начать удобно с [[help_guide|введения]] или сразу перейти к [[interval_basics|интервалам]] и [[chord_basics|аккордам]].", 15, UiTheme.TEXT, Callable(state, "request_help"))
+	text.setup(Loc.t("Здесь собрана теория музыки, которая помогает пользоваться приложением и расти дальше. Главы идут последовательно: основы звука и нот, интервалы, аккорды, лады и тональности, кварто-квинтовый круг, гармония, ритм, гитара и практика. Термины-ссылки в тексте меняют цвет при наведении, а по клику открывают нужную статью. Кнопка «← Назад» возвращает на вкладку, с которой вы пришли. Начать удобно с [[help_guide|введения]] или сразу перейти к [[interval_basics|интервалам]] и [[chord_basics|аккордам]].", "This section collects the music theory that helps you use the app and grow further. The chapters follow a sequence: sound and notes, intervals, chords, modes and keys, the circle of fifths, harmony, rhythm, guitar and practice. Link terms change color on hover and open the relevant article when clicked. The “← Back” button returns to the tab you came from. It is convenient to start with the [[help_guide|introduction]] or go straight to [[interval_basics|intervals]] and [[chord_basics|chords]]."), 15, UiTheme.TEXT, Callable(state, "request_help"))
 	return text
 
 func _build() -> void:
@@ -39,19 +40,19 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	_content.add_child(top)
 	_back_btn = Button.new()
-	_back_btn.text = "← Назад"
-	_back_btn.tooltip_text = "Вернуться на вкладку, с которой открыли справку."
+	_back_btn.text = Loc.t("← Назад", "← Back")
+	_back_btn.tooltip_text = Loc.t("Вернуться на вкладку, с которой открыли справку.", "Return to the tab from which you opened Help.")
 	_back_btn.visible = false
 	_back_btn.pressed.connect(_on_back_pressed)
 	top.add_child(_back_btn)
-	var title = UiTheme.make_label("Справка", 24, UiTheme.TEXT, false)
+	var title = UiTheme.make_label(Loc.t("Справка", "Help"), 24, UiTheme.TEXT, false)
 	top.add_child(title)
 	var spacer = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 	var toc_btn = Button.new()
-	toc_btn.text = "К содержанию"
-	toc_btn.tooltip_text = "Прокрутить справку к началу."
+	toc_btn.text = Loc.t("К содержанию", "Back to contents")
+	toc_btn.tooltip_text = Loc.t("Прокрутить справку к началу.", "Scroll Help back to the top.")
 	toc_btn.pressed.connect(_on_toc_pressed)
 	top.add_child(toc_btn)
 
@@ -63,7 +64,7 @@ func _build() -> void:
 	var toc_inner = VBoxContainer.new()
 	toc_inner.add_theme_constant_override("separation", 8)
 	toc_panel.add_child(toc_inner)
-	toc_inner.add_child(UiTheme.make_label("Содержание", 18, UiTheme.TEXT, false))
+	toc_inner.add_child(UiTheme.make_label(Loc.t("Содержание", "Contents"), 18, UiTheme.TEXT, false))
 	_toc_box = HFlowContainer.new()
 	_toc_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_toc_box.add_theme_constant_override("h_separation", 14)
@@ -76,7 +77,7 @@ func _build() -> void:
 		if articles.is_empty():
 			continue
 		var first_id = str(articles[0]["id"])
-		_toc_box.add_child(HelpLink.make_link_button(chapter_title, 14, UiTheme.TEXT, first_id, state, "Перейти к началу главы"))
+		_toc_box.add_child(HelpLink.make_link_button(chapter_title, 14, UiTheme.TEXT, first_id, state, Loc.t("Перейти к началу главы", "Go to the start of the chapter")))
 
 	for chapter in HelpContent.chapters():
 		var gap = Control.new()

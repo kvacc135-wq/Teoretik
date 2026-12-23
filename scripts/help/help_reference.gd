@@ -1,6 +1,55 @@
 extends RefCounted
 
 const Theory = preload("res://scripts/music/theory.gd")
+const MusicData = preload("res://scripts/music/music_data.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
+
+const INTERVALS_EN = [
+	{"short": "P1", "name": "perfect unison"},
+	{"short": "m2", "name": "minor second"},
+	{"short": "M2", "name": "major second"},
+	{"short": "m3", "name": "minor third"},
+	{"short": "M3", "name": "major third"},
+	{"short": "P4", "name": "perfect fourth"},
+	{"short": "A4", "name": "augmented fourth"},
+	{"short": "d5", "name": "diminished fifth"},
+	{"short": "P5", "name": "perfect fifth"},
+	{"short": "A5", "name": "augmented fifth"},
+	{"short": "m6", "name": "minor sixth"},
+	{"short": "M6", "name": "major sixth"},
+	{"short": "d7", "name": "diminished seventh"},
+	{"short": "m7", "name": "minor seventh"},
+	{"short": "M7", "name": "major seventh"},
+	{"short": "P8", "name": "perfect octave"}
+]
+
+const MODES_TABLE_EN = {
+	"ionian": "the basic major scale",
+	"dorian": "major sixth in a minor context",
+	"phrygian": "lowered second degree",
+	"lydian": "raised fourth degree",
+	"mixolydian": "lowered seventh degree",
+	"aeolian": "natural minor",
+	"locrian": "lowered fifth degree"
+}
+
+const TRIAD_FORMULAS_EN = {
+	"major": {"name": "Major", "steps": "M3 + m3"},
+	"minor": {"name": "Minor", "steps": "m3 + M3"},
+	"dim": {"name": "Diminished", "steps": "m3 + m3"},
+	"aug": {"name": "Augmented", "steps": "M3 + M3"}
+}
+
+const SEVENTH_FORMULAS_EN = {
+	"maj7": {"name": "Major seventh (maj7)", "steps": "M3 + m3 + M3"},
+	"7": {"name": "Dominant seventh (7)", "steps": "M3 + m3 + m3"},
+	"m7": {"name": "Minor seventh (m7)", "steps": "m3 + M3 + m3"},
+	"mMaj7": {"name": "Minor-major seventh (mMaj7)", "steps": "m3 + M3 + M3"},
+	"m7b5": {"name": "Half-diminished seventh (m7b5)", "steps": "m3 + m3 + M3"},
+	"dim7": {"name": "Diminished seventh (dim7)", "steps": "m3 + m3 + m3"},
+	"aug7": {"name": "Augmented seventh (aug7)", "steps": "M3 + M3 + m3"},
+	"augmaj7": {"name": "Augmented major seventh (augmaj7)", "steps": "M3 + M3 + M3"}
+}
 
 const INTERVALS = [
 	{"short": "ч.1", "name": "чистая прима", "semitones": 0},
@@ -78,31 +127,84 @@ static func accidentals_label(count: int) -> String:
 		return "%d#" % count
 	return "%db" % absi(count)
 
-static func interval_table_text() -> String:
+static func _lang(lang: String) -> String:
+	return Loc.language if lang == "" else lang
+
+static func _semitones_label(count: int, lang: String) -> String:
+	if lang == "en":
+		if absi(count) == 1:
+			return "%d semitone" % count
+		return "%d semitones" % count
+	if count == 1:
+		return "1 полутон"
+	if count >= 2 and count <= 4:
+		return "%d полутона" % count
+	return "%d полутонов" % count
+
+static func _mode_name_en(mode_id: String) -> String:
+	var mode = MusicData.mode_by_id(mode_id)
+	return str(mode.get("name_en", mode_id))
+
+static func interval_table_text(lang: String = "") -> String:
+	var code = _lang(lang)
+	if code == "en":
+		var lines_en = ["Table of simple intervals (from any note upward):"]
+		for i in range(INTERVALS.size()):
+			var base = INTERVALS[i]
+			var en = INTERVALS_EN[i]
+			lines_en.append("• %s — %s — %s" % [str(en["short"]), str(en["name"]), _semitones_label(int(base["semitones"]), code)])
+		return "\n".join(lines_en)
 	var lines = ["Таблица простых интервалов (от любой ноты вверх):"]
 	for item in INTERVALS:
-		lines.append("• %s — %s — %s" % [str(item["short"]), str(item["name"]), Theory.semitones_text(int(item["semitones"]))])
+		lines.append("• %s — %s — %s" % [str(item["short"]), str(item["name"]), _semitones_label(int(item["semitones"]), code)])
 	return "\n".join(lines)
 
-static func modes_table_text() -> String:
+static func modes_table_text(lang: String = "") -> String:
+	var code = _lang(lang)
+	if code == "en":
+		var lines_en = ["Summary of the diatonic modes:"]
+		for item in MODES_TABLE:
+			var mode_id = str(item["id"])
+			lines_en.append("• %s — %s — %s" % [_mode_name_en(mode_id), str(item["formula"]), str(MODES_TABLE_EN.get(mode_id, item["characteristic"]))])
+		return "\n".join(lines_en)
 	var lines = ["Сводка диатонических ладов:"]
 	for item in MODES_TABLE:
 		lines.append("• %s — %s — %s" % [str(item["name"]), str(item["formula"]), str(item["characteristic"])])
 	return "\n".join(lines)
 
-static func circle_table_text() -> String:
+static func circle_table_text(lang: String = "") -> String:
+	var code = _lang(lang)
+	if code == "en":
+		var lines_en = ["Key signature | Major | Relative minor"]
+		for item in CIRCLE_TABLE:
+			lines_en.append("%s | %s | %s" % [accidentals_label(int(item["count"])), str(item["major"]), str(item["minor"])])
+		return "\n".join(lines_en)
 	var lines = ["Знаков при ключе | Мажор | Параллельный минор"]
 	for item in CIRCLE_TABLE:
 		lines.append("%s | %s | %s" % [accidentals_label(int(item["count"])), str(item["major"]), str(item["minor"])])
 	return "\n".join(lines)
 
-static func triad_table_text() -> String:
+static func triad_table_text(lang: String = "") -> String:
+	var code = _lang(lang)
+	if code == "en":
+		var lines_en = ["Triads (intervals from the root and steps in thirds):"]
+		for item in TRIAD_FORMULAS:
+			var en = TRIAD_FORMULAS_EN.get(str(item["id"]), {})
+			lines_en.append("• %s — %s — semitones %s" % [str(en.get("name", item["name"])), str(en.get("steps", item["steps"])), str(item["intervals"])])
+		return "\n".join(lines_en)
 	var lines = ["Трезвучия (интервалы от корня и шаги по терциям):"]
 	for item in TRIAD_FORMULAS:
 		lines.append("• %s — %s — полутоны %s" % [str(item["name"]), str(item["steps"]), str(item["intervals"])])
 	return "\n".join(lines)
 
-static func seventh_table_text() -> String:
+static func seventh_table_text(lang: String = "") -> String:
+	var code = _lang(lang)
+	if code == "en":
+		var lines_en = ["Seventh chords (intervals from the root and steps in thirds):"]
+		for item in SEVENTH_FORMULAS:
+			var en = SEVENTH_FORMULAS_EN.get(str(item["id"]), {})
+			lines_en.append("• %s — %s — semitones %s" % [str(en.get("name", item["name"])), str(en.get("steps", item["steps"])), str(item["intervals"])])
+		return "\n".join(lines_en)
 	var lines = ["Септаккорды (интервалы от корня и шаги по терциям):"]
 	for item in SEVENTH_FORMULAS:
 		lines.append("• %s — %s — полутоны %s" % [str(item["name"]), str(item["steps"]), str(item["intervals"])])

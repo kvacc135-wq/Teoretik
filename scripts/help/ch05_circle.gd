@@ -16,7 +16,7 @@ static func chapter() -> Dictionary:
 
 [b]Параллельные тональности.[/b] У каждой мажорной тональности есть параллельный минор с теми же знаками: тоника минора на малую терцию (3 полутона) ниже мажорной. C / Am, G / Em, F / Dm и т. д. В таблице ниже знаки «#» означают диезы, «b» — бемоли.
 
-""" + HelpReference.circle_table_text() + """
+""" + HelpReference.circle_table_text("ru") + """
 
 [b]Как читать.[/b] 0 — C major / A minor. Вправо по диезам: G / Em (1#), D / Bm (2#), A / F#m (3#), E / C#m (4#), B / G#m (5#), F# / D#m (6#), C# / A#m (7#). Влево по бемолям: F / Dm (1b), Bb / Gm (2b), Eb / Cm (3b), Ab / Fm (4b), Db / Bbm (5b), Gb / Ebm (6b), Cb / Abm (7b).
 

@@ -1,6 +1,7 @@
 extends Node
 
 const SampleBank = preload("res://scripts/audio/sample_bank.gd")
+const GuitarSampleBank = preload("res://scripts/audio/guitar_sample_bank.gd")
 
 signal playback_finished
 
@@ -10,8 +11,12 @@ const MAX_PLAYERS := 24
 const CHORD_VOLUME_DB := -12.0
 const MELODY_VOLUME_DB := -8.0
 const PREVIEW_NOTE_DB := -6.0
+const GUITAR_CHORD_VOLUME_DB := -15.0
+const GUITAR_MELODY_VOLUME_DB := -7.0
+const GUITAR_PREVIEW_DB := -7.0
 
 var _bank = SampleBank.new()
+var _guitar_bank = GuitarSampleBank.new()
 var _pool: Array = []
 var _voices: Array = []
 var _seq_steps: Array = []
@@ -19,6 +24,8 @@ var _seq_index: int = -1
 var _seq_timer: float = 0.0
 var _seq_running: bool = false
 var _seq_loop: bool = true
+var _seq_mode: String = "midi"
+var _seq_source: String = "bass"
 var _current_step_players: Array = []
 var _active_notified: bool = false
 
@@ -60,18 +67,17 @@ func _acquire_player() -> AudioStreamPlayer:
 	fallback_player.stream = null
 	return fallback_player
 
-func _trigger_sample(midi: int, volume_db: float) -> AudioStreamPlayer:
-	var playback = _bank.get_playback(midi)
+func _trigger_playback(playback: Dictionary, volume_db: float) -> AudioStreamPlayer:
 	if playback.is_empty():
 		return null
-	var stream = playback["stream"] as AudioStream
+	var stream = playback.get("stream") as AudioStream
 	if stream == null:
 		return null
 	var player = _acquire_player()
 	player.stop()
 	player.stream = stream
 	player.volume_db = volume_db
-	player.pitch_scale = float(playback["pitch_scale"])
+	player.pitch_scale = float(playback.get("pitch_scale", 1.0))
 	player.play()
 	_voices.append({
 		"player": player,
@@ -81,6 +87,17 @@ func _trigger_sample(midi: int, volume_db: float) -> AudioStreamPlayer:
 		"fading": false
 	})
 	return player
+
+func _trigger_midi(midi: int, volume_db: float, source: String) -> AudioStreamPlayer:
+	var playback = {}
+	if source == "guitar":
+		playback = _guitar_bank.get_by_midi(midi)
+	else:
+		playback = _bank.get_playback(midi)
+	return _trigger_playback(playback, volume_db)
+
+func _trigger_guitar_position(string_index: int, fret: int, volume_db: float) -> AudioStreamPlayer:
+	return _trigger_playback(_guitar_bank.get_by_position(string_index, fret), volume_db)
 
 func _fade_players(players: Array) -> void:
 	if players.is_empty():
@@ -113,13 +130,29 @@ func _start_step(step_index: int) -> Array:
 	if step_index < 0 or step_index >= _seq_steps.size():
 		return started
 	var step = _seq_steps[step_index]
+	if _seq_mode == "tab":
+		if step.has("chord_notes"):
+			for note in step["chord_notes"]:
+				var tab_note_player = _trigger_guitar_position(int(note["string_index"]), int(note["fret"]), GUITAR_CHORD_VOLUME_DB)
+				if tab_note_player != null:
+					started.append(tab_note_player)
+		if step.has("melody_note"):
+			var melody: Dictionary = step["melody_note"]
+			if not melody.is_empty():
+				var tab_melody_player = _trigger_guitar_position(int(melody["string_index"]), int(melody["fret"]), GUITAR_MELODY_VOLUME_DB)
+				if tab_melody_player != null:
+					started.append(tab_melody_player)
+		return started
+
+	var chord_volume = GUITAR_CHORD_VOLUME_DB if _seq_source == "guitar" else CHORD_VOLUME_DB
+	var melody_volume = GUITAR_MELODY_VOLUME_DB if _seq_source == "guitar" else MELODY_VOLUME_DB
 	if step.has("chord_midis"):
 		for midi in step["chord_midis"]:
-			var chord_player = _trigger_sample(int(midi), CHORD_VOLUME_DB)
+			var chord_player = _trigger_midi(int(midi), chord_volume, _seq_source)
 			if chord_player != null:
 				started.append(chord_player)
 	if step.has("melody_midi") and int(step["melody_midi"]) >= 0:
-		var melody_player = _trigger_sample(int(step["melody_midi"]), MELODY_VOLUME_DB)
+		var melody_player = _trigger_midi(int(step["melody_midi"]), melody_volume, _seq_source)
 		if melody_player != null:
 			started.append(melody_player)
 	return started
@@ -150,26 +183,44 @@ func _stop_all_voices() -> void:
 	_voices.clear()
 	_current_step_players = []
 
-func play_note(midi: int) -> void:
+func play_note(midi: int, source: String = "bass") -> void:
 	stop()
-	var player = _trigger_sample(midi, PREVIEW_NOTE_DB)
+	var volume = GUITAR_PREVIEW_DB if source == "guitar" else PREVIEW_NOTE_DB
+	var player = _trigger_midi(midi, volume, source)
 	if player != null:
 		_active_notified = true
 
-func play_chord(midis: Array) -> void:
+func play_chord(midis: Array, source: String = "bass") -> void:
 	stop()
 	var started = false
+	var volume = GUITAR_CHORD_VOLUME_DB if source == "guitar" else CHORD_VOLUME_DB
 	for midi in midis:
-		var player = _trigger_sample(int(midi), CHORD_VOLUME_DB)
+		var player = _trigger_midi(int(midi), volume, source)
 		if player != null:
 			started = true
 	if started:
 		_active_notified = true
 
-func play_steps(steps: Array, loop_enabled: bool = true) -> void:
+func play_steps(steps: Array, loop_enabled: bool = true, source: String = "bass") -> void:
 	stop()
 	if steps.is_empty():
 		return
+	_seq_mode = "midi"
+	_seq_source = "guitar" if source == "guitar" else "bass"
+	_seq_steps = steps.duplicate()
+	_seq_loop = loop_enabled
+	_seq_index = 0
+	_seq_timer = 0.0
+	_seq_running = true
+	_active_notified = true
+	_current_step_players = _start_step(0)
+
+func play_tab_steps(steps: Array, loop_enabled: bool = false) -> void:
+	stop()
+	if steps.is_empty():
+		return
+	_seq_mode = "tab"
+	_seq_source = "guitar"
 	_seq_steps = steps.duplicate()
 	_seq_loop = loop_enabled
 	_seq_index = 0

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MusicData = preload("res://scripts/music/music_data.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
 const ROMANS = ["I", "II", "III", "IV", "V", "VI", "VII"]
 const INVERSION_NAMES = ["Основной вид", "1-е обращение", "2-е обращение", "3-е обращение"]
 const MIN_OCTAVE := 3
@@ -42,6 +43,8 @@ static func ru_name(pc: int, flat: bool = false) -> String:
 	return MusicData.RU_SHARP[p]
 
 static func note_label(pc: int, flat: bool = false) -> String:
+	if Loc.language == "en":
+		return short_name(pc, flat)
 	return "%s (%s)" % [ru_name(pc, flat), short_name(pc, flat)]
 
 static func note_midi(pc: int, octave: int) -> int:
@@ -57,7 +60,10 @@ static func chord_tone_count(chord_id: String) -> int:
 	return int(chord["intervals"].size())
 
 static func inversion_name(inversion: int) -> String:
-	return INVERSION_NAMES[clampi(inversion, 0, INVERSION_NAMES.size() - 1)]
+	var index = clampi(inversion, 0, INVERSION_NAMES.size() - 1)
+	if Loc.language == "en":
+		return ["Root position", "1st inversion", "2nd inversion", "3rd inversion"][index]
+	return INVERSION_NAMES[index]
 
 static func inversion_midis(root_pc: int, chord_id: String, inversion: int, octave: int) -> Array:
 	var chord = MusicData.chord_by_id(chord_id)
@@ -81,23 +87,23 @@ static func chord_tone_role(chord_id: String, tone_index: int) -> String:
 	var intervals = chord["intervals"]
 	var count = intervals.size()
 	if count <= 0:
-		return "нота аккорда"
+		return Loc.t("нота аккорда", "chord tone")
 	var index = clampi(tone_index, 0, count - 1)
 	if index == 0:
-		return "основной тон"
+		return Loc.t("основной тон", "root")
 	if count >= 4 and index == 3:
-		return "септима"
+		return Loc.t("септима", "seventh")
 	if index == 2:
-		return "квинта"
+		return Loc.t("квинта", "fifth")
 	if index == 1:
 		var iv = int(intervals[1])
 		if iv == 2:
-			return "секунда"
+			return Loc.t("секунда", "second")
 		if iv == 3 or iv == 4:
-			return "терция"
+			return Loc.t("терция", "third")
 		if iv == 5:
-			return "кварта"
-	return "нота аккорда"
+			return Loc.t("кварта", "fourth")
+	return Loc.t("нота аккорда", "chord tone")
 
 static func window_chord_midis(pcs: Array, octave: int) -> Array:
 	var window_start = note_midi(0, octave)
@@ -116,7 +122,18 @@ static func voicing_inversion(pcs_in_root_order: Array, midis: Array) -> int:
 			return i
 	return 0
 
+static func interval_display(interval_name: String) -> String:
+	return Loc.interval_name(interval_name)
+
 static func interval_short(interval_name: String) -> String:
+	if Loc.language == "en":
+		var en_map = {
+			"большая секунда": "M2", "малая терция": "m3", "большая терция": "M3",
+			"чистая кварта": "P4", "увеличенная кварта": "A4", "уменьшённая квинта": "d5",
+			"чистая квинта": "P5", "увеличенная квинта": "A5", "уменьшённая септима": "d7",
+			"малая септима": "m7", "большая септима": "M7"
+		}
+		return str(en_map.get(interval_name, ""))
 	var info = INTERVAL_INFO.get(interval_name, {})
 	if info.is_empty():
 		return ""
@@ -131,6 +148,10 @@ static func interval_family(interval_name: String) -> String:
 	return str(info.get("family", ""))
 
 static func semitones_text(count: int) -> String:
+	if Loc.language == "en":
+		if absi(count) == 1:
+			return "%d semitone" % count
+		return "%d semitones" % count
 	var n = absi(count)
 	if n % 100 >= 11 and n % 100 <= 14:
 		return "%d полутонов" % count
@@ -178,14 +199,17 @@ static func chord_symbol_from_type(root_pc: int, chord_type: Dictionary, flat: b
 
 static func mode_full_title(mode_id: String) -> String:
 	var mode = MusicData.mode_by_id(mode_id)
-	var title = str(mode["name"])
-	if str(mode["alias"]) != "":
-		title += " (%s)" % str(mode["alias"])
+	var title = Loc.field(mode, "name")
+	var alias = Loc.field(mode, "alias")
+	if alias != "":
+		title += " (%s)" % alias
 	return title
 
 static func mode_label(tonic_pc: int, mode_id: String, flat: bool = false) -> String:
 	var mode = MusicData.mode_by_id(mode_id)
-	return "%s, %s" % [note_label(tonic_pc, flat), str(mode["short"])]
+	if Loc.language == "en":
+		return "%s %s" % [note_label(tonic_pc, flat), Loc.field(mode, "short")]
+	return "%s, %s" % [note_label(tonic_pc, flat), Loc.field(mode, "short")]
 
 static func degree_roman(degree: int) -> String:
 	if degree < 0 or degree >= ROMANS.size():
@@ -213,8 +237,8 @@ static func mode_diff_from_ionian(mode_id: String) -> Array:
 static func mode_diff_text(mode_id: String) -> String:
 	var diffs = mode_diff_from_ionian(mode_id)
 	if diffs.is_empty():
-		return "базовая формула, совпадает с ионийским"
-	return "отличия от ионийского: " + ", ".join(diffs)
+		return Loc.t("базовая формула, совпадает с ионийским", "basic formula, same as Ionian")
+	return Loc.t("отличия от ионийского: ", "differences from Ionian: ") + ", ".join(diffs)
 
 static func mode_diff_details(tonic_pc: int, mode_id: String, flat: bool = false) -> String:
 	var mode = MusicData.mode_by_id(mode_id)
@@ -232,9 +256,12 @@ static func mode_diff_details(tonic_pc: int, mode_id: String, flat: bool = false
 		# Пониженные ступени показываем с бемолем, повышенные — с диезом:
 		# так подсказка остаётся музыкально привычной при любом переключателе.
 		var new_flat = diff < 0
-		details.append("%s%d: %s вместо %s" % [prefix, i + 1, short_name(new_pc, new_flat), short_name(old_pc, flat)])
+		if Loc.language == "en":
+			details.append("%s%d: %s instead of %s" % [prefix, i + 1, short_name(new_pc, new_flat), short_name(old_pc, flat)])
+		else:
+			details.append("%s%d: %s вместо %s" % [prefix, i + 1, short_name(new_pc, new_flat), short_name(old_pc, flat)])
 	if details.is_empty():
-		return "базовая формула (совпадает с ионийским)"
+		return Loc.t("базовая формула (совпадает с ионийским)", "basic formula (same as Ionian)")
 	return "; ".join(details)
 
 static func pcs_to_intervals(root_pc: int, pcs: Array) -> Array:
@@ -253,10 +280,10 @@ static func chord_type_by_intervals(root_pc: int, pcs: Array) -> Dictionary:
 			return chord
 	return {
 		"id": "",
-		"name": "Нет в справочнике",
+		"name": Loc.t("Нет в справочнике", "Not in the reference"),
 		"symbol": "?",
 		"intervals": intervals,
-		"desc": "Такой набор нот пока не описан в справочнике аккордов."
+		"desc": Loc.t("Такой набор нот пока не описан в справочнике аккордов.", "This set of notes is not described in the chord reference yet.")
 	}
 
 static func _degree_chord(tonic_pc: int, mode_id: String, degree: int, with_seventh: bool) -> Dictionary:

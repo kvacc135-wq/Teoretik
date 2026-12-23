@@ -2,6 +2,7 @@ extends RefCounted
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Theory = preload("res://scripts/music/theory.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
 
 const LINK_PATTERN := "\\[\\[([a-zA-Z0-9_]+)\\|([^\\[\\]]+)\\]\\]"
 
@@ -68,8 +69,10 @@ static func _request(article_id: String, state) -> void:
 	if state != null and state.has_method("request_help"):
 		state.request_help(article_id)
 
-static func make_link_button(text: String, base_size: int, base_color: Color, article_id: String, state, tooltip: String = "Открыть справку") -> LinkButton:
+static func make_link_button(text: String, base_size: int, base_color: Color, article_id: String, state, tooltip: String = "") -> LinkButton:
 	var link = LinkButton.new()
+	if tooltip == "":
+		tooltip = Loc.t("Открыть справку", "Open help")
 	link.text = text
 	link.underline = LinkButton.UNDERLINE_MODE_NEVER
 	link.focus_mode = Control.FOCUS_NONE
@@ -125,7 +128,7 @@ static func set_label_help(label: Label, article_id: String, base_color: Color) 
 	if article_id != "":
 		label.mouse_filter = Control.MOUSE_FILTER_STOP
 		label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		label.tooltip_text = "Открыть справку"
+		label.tooltip_text = Loc.t("Открыть справку", "Open help")
 	else:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.mouse_default_cursor_shape = Control.CURSOR_ARROW

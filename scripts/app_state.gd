@@ -5,13 +5,20 @@ const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
 const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 
+const FONT_SCALE_MIN := 80
+const FONT_SCALE_MAX := 160
+const FONT_SCALE_DEFAULT := 100
+
 signal changed(what: String)
 signal help_requested(article_id: String)
 
+var language: String = "en"
+var font_scale_percent: int = 100
 var root_pc: int = 0
 var chord_id: String = "major"
 var mode_id: String = "ionian"
 var flat_display: bool = false
+var sound_source: String = "bass"
 var chord_octave: int = 4
 var melody_octave: int = 4
 var chord_inversion: int = 0
@@ -77,6 +84,41 @@ func set_flat(value: bool) -> void:
 		return
 	flat_display = value
 	changed.emit("display")
+
+func set_language(id: String) -> void:
+	if id != "ru" and id != "en":
+		return
+	if id == language:
+		return
+	language = id
+	changed.emit("language")
+
+func set_font_scale_percent(value: int) -> void:
+	var clamped = clampi(value, FONT_SCALE_MIN, FONT_SCALE_MAX)
+	if clamped == font_scale_percent:
+		return
+	font_scale_percent = clamped
+	changed.emit("font")
+
+static func default_octave_for_source(source: String) -> int:
+	return 3 if source == "guitar" else 4
+
+func set_sound_source(id: String) -> void:
+	if id != "bass" and id != "guitar":
+		return
+	if id == sound_source:
+		return
+	var old_default = default_octave_for_source(sound_source)
+	var new_default = default_octave_for_source(id)
+	sound_source = id
+	var octaves_changed = false
+	if chord_octave == old_default and melody_octave == old_default and new_default != old_default:
+		chord_octave = new_default
+		melody_octave = new_default
+		octaves_changed = true
+	changed.emit("sound")
+	if octaves_changed:
+		changed.emit("octave")
 
 func set_chord_octave(value: int) -> void:
 	var clamped = clampi(value, Theory.MIN_OCTAVE, Theory.MAX_OCTAVE)

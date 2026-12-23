@@ -5,16 +5,19 @@ const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
 const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 const SampleBank = preload("res://scripts/audio/sample_bank.gd")
+const GuitarSampleBank = preload("res://scripts/audio/guitar_sample_bank.gd")
 const AppState = preload("res://scripts/app_state.gd")
 const Guitar = preload("res://scripts/music/guitar.gd")
 const HelpContent = preload("res://scripts/help/help_content.gd")
 const HelpReference = preload("res://scripts/help/help_reference.gd")
 const HelpLink = preload("res://scripts/ui/help_link.gd")
+const Loc = preload("res://scripts/i18n/loc.gd")
 
 var _passed := 0
 var _failed := 0
 
 func _initialize() -> void:
+	Loc.set_language("ru")
 	_test_theory()
 	_test_intervals()
 	_test_compatibility()
@@ -23,7 +26,9 @@ func _initialize() -> void:
 	_test_phrase()
 	_test_samples()
 	_test_guitar()
+	_test_guitar_samples()
 	_test_help()
+	_test_localization()
 	print("")
 	if _failed == 0:
 		print("ВСЕ ТЕСТЫ ПРОЙДЕНЫ: %d" % _passed)
@@ -76,6 +81,11 @@ func _modes_of(arr: Array, key: String) -> Array:
 	for item in arr:
 		result.append(str(item[key]))
 	return result
+
+func _has_cyrillic(text: String) -> bool:
+	var regex = RegEx.new()
+	regex.compile("[А-Яа-яЁё]")
+	return regex.search(text) != null
 
 func _find_fit(arr: Array, tonic: int, mode_id: String) -> Dictionary:
 	for fit in arr:
@@ -349,6 +359,38 @@ func _test_app_state() -> void:
 	_eq(app.chord_inversion, 2, "допустимое обращение сохраняется при смене типа")
 	app.set_chord_inversion(-1)
 	_eq(app.chord_inversion, 0, "отрицательное обращение становится основным видом")
+	_eq(app.sound_source, "bass", "старт: басс-секвенсор")
+	app.set_sound_source("guitar")
+	_eq(app.sound_source, "guitar", "переключение на гитару")
+	_eq(app.chord_octave, 3, "гитара: октава аккордов по умолчанию 3")
+	_eq(app.melody_octave, 3, "гитара: октава мелодии по умолчанию 3")
+	app.set_sound_source("bass")
+	_eq(app.sound_source, "bass", "переключение на басс-секвенсор")
+	_eq(app.chord_octave, 4, "бас: октава аккордов по умолчанию 4")
+	_eq(app.melody_octave, 4, "бас: октава мелодии по умолчанию 4")
+	app.set_sound_source("unknown")
+	_eq(app.sound_source, "bass", "неизвестный источник игнорируется")
+	_eq(app.language, "en", "старт: английский язык")
+	app.set_language("ru")
+	_eq(app.language, "ru", "переключение языка на русский")
+	app.set_language("de")
+	_eq(app.language, "ru", "неизвестный язык игнорируется")
+	app.set_language("en")
+	_eq(app.language, "en", "переключение языка обратно на английский")
+	_eq(AppState.default_octave_for_source("bass"), 4, "басс-секвенсор: октава по умолчанию 4")
+	_eq(AppState.default_octave_for_source("guitar"), 3, "гитара: октава по умолчанию 3")
+	_eq(app.chord_octave, 4, "старт: октава аккордов 4")
+	_eq(app.melody_octave, 4, "старт: октава мелодии 4")
+	_eq(AppState.FONT_SCALE_DEFAULT, 100, "масштаб шрифта по умолчанию 100%")
+	_eq(AppState.FONT_SCALE_MIN, 80, "минимальный масштаб 80%")
+	_eq(AppState.FONT_SCALE_MAX, 160, "максимальный масштаб 160%")
+	_eq(app.font_scale_percent, 100, "старт: масштаб шрифта 100%")
+	app.set_font_scale_percent(125)
+	_eq(app.font_scale_percent, 125, "установка масштаба 125%")
+	app.set_font_scale_percent(500)
+	_eq(app.font_scale_percent, 160, "верхняя граница масштаба")
+	app.set_font_scale_percent(10)
+	_eq(app.font_scale_percent, 80, "нижняя граница масштаба")
 
 func _test_phrase() -> void:
 	print("--- Фраза (шаги) ---")
@@ -532,6 +574,52 @@ func _test_help() -> void:
 	_ok(links_ok, "все ссылки справки ведут на существующие статьи")
 	_ok(text_ok, "все главы и статьи справки заполнены")
 	_eq(HelpContent.chapters().size(), 10, "10 глав справки")
+	_eq(HelpContent.article_ids("ru").size(), 66, "66 статей справки (RU)")
+
+	var ru_ids_sorted = HelpContent.article_ids("ru")
+	ru_ids_sorted.sort()
+	var en_ids_sorted = HelpContent.article_ids("en")
+	en_ids_sorted.sort()
+	_eq(HelpContent.article_ids("en").size(), 66, "66 статей справки (EN)")
+	_eq_arr(en_ids_sorted, ru_ids_sorted, "ID статей EN совпадают с RU")
+	_eq(HelpContent.chapters("en").size(), 10, "10 глав справки (EN)")
+	var en_ok = true
+	for article_id in expected_ids:
+		if not HelpContent.has_article(article_id, "en"):
+			en_ok = false
+			_ok(false, "EN-статья существует: " + article_id)
+	_ok(en_ok, "все статьи справки есть на английском")
+	for code in ["ru", "en"]:
+		var lang_ids = {}
+		for chapter in HelpContent.chapters(code):
+			var chapter_id = str(chapter["id"])
+			if lang_ids.has("chapter:" + chapter_id):
+				_ok(false, "дубликат главы (%s): %s" % [code, chapter_id])
+			lang_ids["chapter:" + chapter_id] = true
+			if str(chapter["title"]) == "" or chapter["articles"].is_empty():
+				_ok(false, "пустая глава (%s): %s" % [code, chapter_id])
+			if code == "en" and _has_cyrillic(str(chapter["title"])):
+				_ok(false, "кириллица в EN-названии главы: " + chapter_id)
+			for article in chapter["articles"]:
+				var article_id = str(article["id"])
+				if lang_ids.has(article_id):
+					_ok(false, "дубликат статьи (%s): %s" % [code, article_id])
+				lang_ids[article_id] = true
+				if str(article["title"]) == "" or str(article["body"]).length() < 80:
+					_ok(false, "пустая или короткая статья (%s): %s" % [code, article_id])
+				if code == "en" and (_has_cyrillic(str(article["title"])) or _has_cyrillic(str(article["body"]))):
+					_ok(false, "кириллица в EN-статье: " + article_id)
+				var parsed = HelpLink.parse_markup(str(article["body"]))
+				for target_id in parsed["link_ids"]:
+					if not HelpContent.has_article(str(target_id), code):
+						_ok(false, "битая ссылка (%s) %s в статье %s" % [code, str(target_id), article_id])
+				if str(parsed["plain_text"]).find("[[") >= 0:
+					_ok(false, "неразобранная ссылка (%s) в статье %s" % [code, article_id])
+	_ok(not _has_cyrillic(HelpReference.interval_table_text("en")), "EN-таблица интервалов без кириллицы")
+	_ok(not _has_cyrillic(HelpReference.modes_table_text("en")), "EN-таблица ладов без кириллицы")
+	_ok(not _has_cyrillic(HelpReference.circle_table_text("en")), "EN-таблица круга без кириллицы")
+	_ok(not _has_cyrillic(HelpReference.triad_table_text("en")), "EN-таблица трезвучий без кириллицы")
+	_ok(not _has_cyrillic(HelpReference.seventh_table_text("en")), "EN-таблица септаккордов без кириллицы")
 
 	var parsed_sample = HelpLink.parse_markup("Текст [[chord_basics|аккорд]] и [b][[triads|трезвучие]][/b].")
 	_eq_arr(parsed_sample["link_ids"], ["chord_basics", "triads"], "parse_markup: id ссылок")
@@ -586,6 +674,79 @@ func _test_help() -> void:
 	_ok(circle_ok, "кварто-квинтовый круг согласован")
 	_eq(HelpReference.accidentals_label(7), "7#", "7 диезов")
 	_eq(HelpReference.accidentals_label(-3), "3b", "3 бемоля")
+
+func _test_localization() -> void:
+	print("--- Локализация ---")
+	Loc.set_language("ru")
+	_eq(Loc.t("Да", "Yes"), "Да", "Loc.tr: русский")
+	_eq(Loc.t("Шагов: {n}", "Steps: {n}", {"n": 3}), "Шагов: 3", "Loc.tr: подстановка RU")
+	_eq(Loc.field({"name": "Мажорный", "name_en": "Major"}, "name"), "Мажорный", "Loc.field: русский")
+	_eq(Loc.interval_name("чистая квинта"), "чистая квинта", "Loc.interval_name: русский")
+	_eq(Theory.note_label(1, false), "До-диез (C#)", "RU: диезная нота")
+
+	Loc.set_language("en")
+	_eq(Loc.t("Да", "Yes"), "Yes", "Loc.tr: английский")
+	_eq(Loc.t("Шагов: {n}", "Steps: {n}", {"n": 3}), "Steps: 3", "Loc.tr: подстановка EN")
+	_eq(Loc.field({"name": "Мажорный", "name_en": "Major"}, "name"), "Major", "Loc.field: английский")
+	_eq(Loc.interval_name("чистая квинта"), "perfect fifth", "Loc.interval_name: английский")
+	_eq(Theory.note_label(1, false), "C#", "EN: диезная нота")
+	_eq(Theory.note_label(1, true), "Db", "EN: бемольная нота")
+	_eq(Theory.inversion_name(1), "1st inversion", "EN: 1-е обращение")
+	_eq(Theory.inversion_name(3), "3rd inversion", "EN: 3-е обращение")
+	_eq(Theory.semitones_text(1), "1 semitone", "EN: 1 полутон")
+	_eq(Theory.semitones_text(2), "2 semitones", "EN: 2 полутона")
+	_eq(Theory.chord_tone_role("major", 0), "root", "EN: роль root")
+	_eq(Theory.chord_tone_role("major", 1), "third", "EN: роль third")
+	_eq(Theory.chord_tone_role("major", 2), "fifth", "EN: роль fifth")
+	_eq(Theory.chord_tone_role("maj7", 3), "seventh", "EN: роль seventh")
+	_eq(Theory.interval_short("большая терция"), "M3", "EN: краткость б.3")
+	_eq(Theory.interval_short("чистая квинта"), "P5", "EN: краткость ч.5")
+	_eq(Theory.interval_display("большая терция"), "major third", "EN: отображение б.3")
+	_eq(Theory.mode_label(0, "dorian", false), "C Dorian", "EN: метка лада")
+	_eq(Theory.mode_full_title("ionian"), "Ionian (natural major)", "EN: полное имя ионийского")
+	_ok(_has_cyrillic(Theory.mode_diff_details(0, "dorian", false)) == false, "EN: описание отличий лада без кириллицы")
+
+	var chord = MusicData.chord_by_id("major")
+	var mode = MusicData.mode_by_id("dorian")
+	_eq(Loc.field(chord, "name"), "Major", "EN: имя аккорда")
+	_eq(Loc.field(chord, "desc_help"), str(chord["desc_help_en"]), "EN: справка аккорда")
+	_eq(Loc.field(mode, "name"), "Dorian", "EN: имя лада")
+	_eq(Loc.field(mode, "mood"), str(mode["mood_en"]), "EN: настроение лада")
+	var data_en_ok = true
+	for chord_item in MusicData.CHORD_TYPES:
+		if Loc.field(chord_item, "name") == "" or Loc.field(chord_item, "desc") == "" or Loc.field(chord_item, "desc_help") == "":
+			data_en_ok = false
+			_ok(false, "EN-поля аккорда: " + str(chord_item["id"]))
+	for mode_item in MusicData.MODES:
+		if Loc.field(mode_item, "name") == "" or Loc.field(mode_item, "short") == "" or Loc.field(mode_item, "mood") == "":
+			data_en_ok = false
+			_ok(false, "EN-поля лада: " + str(mode_item["id"]))
+	_ok(data_en_ok, "EN-поля аккордов и ладов заполнены")
+
+	var evaluation = Recommendations.evaluate_modes(0, "major")
+	_ok(not evaluation["fits"].is_empty(), "EN: есть подходящие лады")
+	if not evaluation["fits"].is_empty():
+		var fit_reason = Recommendations.fit_reason(evaluation["fits"][0], false)
+		_ok(fit_reason.length() > 0 and not _has_cyrillic(fit_reason), "EN: причина совпадения лада без кириллицы")
+	var rows = Recommendations.degree_rows(0, "ionian")
+	for row in rows:
+		if _has_cyrillic(str(row["role_label"])) or _has_cyrillic(str(row["reason"])):
+			_ok(false, "EN: роль/причина ступени без кириллицы: " + str(row["degree"]))
+	var cadences = Recommendations.cadence_suggestions(0, "ionian", false)
+	_ok(not cadences.is_empty(), "EN: есть варианты завершения")
+	for cand in cadences:
+		if _has_cyrillic(str(cand["strength"])) or _has_cyrillic(str(cand["reason"])):
+			_ok(false, "EN: каденция без кириллицы: " + str(cand["numerals"]))
+	var scale = Theory.scale_pcs(0, "ionian")
+	var stable_status = Recommendations.step_status(0, [0, 4, 7], scale)
+	var tension_status = Recommendations.step_status(2, [0, 4, 7], scale)
+	var outside_status = Recommendations.step_status(1, [0, 4, 7], scale)
+	_ok(not _has_cyrillic(str(stable_status["label"]) + str(stable_status["detail"])), "EN: статус stable без кириллицы")
+	_ok(not _has_cyrillic(str(tension_status["label"]) + str(tension_status["detail"])), "EN: статус tension без кириллицы")
+	_ok(not _has_cyrillic(str(outside_status["label"]) + str(outside_status["detail"])), "EN: статус outside без кириллицы")
+
+	Loc.set_language("ru")
+	_eq(Loc.language, "ru", "язык восстановлен на русский")
 
 func _check_position(midi: int, expected_string: int, expected_fret: int, label: String) -> void:
 	var pos = Guitar.melody_position(midi)
@@ -648,10 +809,61 @@ func _test_guitar() -> void:
 	_check_position(59, 2, 0, "MIDI 59")
 	_check_position(48, 5, 3, "MIDI 48")
 	_check_position(76, 1, 12, "MIDI 76")
-	_check_position(84, 1, 20, "MIDI 84")
-	_ok(Guitar.melody_position(85).is_empty(), "MIDI 85 не играется на первых 20 ладах")
-	_ok(Guitar.melody_position(94).is_empty(), "MIDI 94 не играется на первых 20 ладах")
+	_ok(Guitar.melody_position(77).is_empty(), "MIDI 77 не играется на первых 12 ладах")
+	_ok(Guitar.melody_position(84).is_empty(), "MIDI 84 не играется на первых 12 ладах")
+	_ok(Guitar.melody_position(85).is_empty(), "MIDI 85 не играется на первых 12 ладах")
+	_ok(Guitar.melody_position(94).is_empty(), "MIDI 94 не играется на первых 12 ладах")
 	_ok(Guitar.melody_position(39).is_empty(), "MIDI 39 ниже диапазона гитары")
+
+func _check_sample_resolve(midi: int, expected_string_index: int, expected_fret: int, expected_pitch: float, label: String) -> void:
+	var resolved = GuitarSampleBank.resolve_midi(midi)
+	_eq(int(resolved["string_index"]), expected_string_index, label + ": string_index")
+	_eq(int(resolved["fret"]), expected_fret, label + ": fret")
+	_approx(float(resolved["pitch_scale"]), expected_pitch, label + ": pitch_scale")
+
+func _test_guitar_samples() -> void:
+	print("--- Гитарные сэмплы ---")
+	_eq(GuitarSampleBank.filename_for_position(0, 0), "E0.wav", "E2: открытая струна")
+	_eq(GuitarSampleBank.filename_for_position(0, 12), "E12.wav", "E2: 12-й лад")
+	_eq(GuitarSampleBank.filename_for_position(1, 0), "0.wav", "A2: открытая струна")
+	_eq(GuitarSampleBank.filename_for_position(5, 12), "12.wav", "E4: 12-й лад")
+	_eq(GuitarSampleBank.filename_for_position(6, 0), "", "неверный индекс струны")
+	_eq(GuitarSampleBank.filename_for_position(0, 13), "", "лад выше 12")
+	_eq(GuitarSampleBank.filename_for_position(0, -1), "", "отрицательный лад")
+
+	var seen = {}
+	var all_exist = true
+	for string_index in range(6):
+		for fret in range(13):
+			var path = GuitarSampleBank.path_for_position(string_index, fret)
+			if seen.has(path):
+				all_exist = false
+				_ok(false, "дубликат пути сэмпла: " + path)
+			seen[path] = true
+			if path == "" or not FileAccess.file_exists(path):
+				all_exist = false
+				_ok(false, "нет файла сэмпла: " + path)
+	_eq(seen.size(), 78, "78 гитарных сэмплов (6 струн × 13 ладов)")
+	_ok(all_exist, "все гитарные сэмплы существуют в tone/guitar")
+	_check_sample_resolve(40, 0, 0, 1.0, "resolve 40")
+	_check_sample_resolve(64, 5, 0, 1.0, "resolve 64")
+	_check_sample_resolve(76, 5, 12, 1.0, "resolve 76")
+	_check_sample_resolve(60, 4, 1, 1.0, "resolve 60")
+	_check_sample_resolve(48, 1, 3, 1.0, "resolve 48")
+	_check_sample_resolve(77, 5, 12, pow(2.0, 1.0 / 12.0), "resolve 77")
+	_check_sample_resolve(39, 0, 0, pow(2.0, -1.0 / 12.0), "resolve 39")
+	_check_sample_resolve(88, 5, 12, 2.0, "resolve 88")
+	var pos40 = GuitarSampleBank.position_for_midi(40)
+	_eq(int(pos40.get("string_index", -1)), 0, "position 40: string_index")
+	_eq(int(pos40.get("fret", -1)), 0, "position 40: fret")
+	var pos64 = GuitarSampleBank.position_for_midi(64)
+	_eq(int(pos64.get("string_index", -1)), 5, "position 64: string_index")
+	_eq(int(pos64.get("fret", -1)), 0, "position 64: fret")
+	var pos76 = GuitarSampleBank.position_for_midi(76)
+	_eq(int(pos76.get("string_index", -1)), 5, "position 76: string_index")
+	_eq(int(pos76.get("fret", -1)), 12, "position 76: fret")
+	_ok(GuitarSampleBank.position_for_midi(77).is_empty(), "position 77: точной позиции нет")
+	_ok(GuitarSampleBank.position_for_midi(39).is_empty(), "position 39: точной позиции нет")
 
 func _check_resolve(midi: int, expected_source: int, expected_pitch: float, label: String) -> void:
 	var resolved = SampleBank.resolve_midi(midi)
