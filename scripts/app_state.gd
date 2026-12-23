@@ -6,6 +6,7 @@ const Recommendations = preload("res://scripts/music/recommendations.gd")
 const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 
 signal changed(what: String)
+signal help_requested(article_id: String)
 
 var root_pc: int = 0
 var chord_id: String = "major"
@@ -98,6 +99,9 @@ func set_chord_inversion(value: int) -> void:
 		return
 	chord_inversion = clamped
 	changed.emit("inversion")
+
+func request_help(article_id: String) -> void:
+	help_requested.emit(article_id)
 
 func fit_for_mode(id: String) -> Dictionary:
 	for fit in fits:

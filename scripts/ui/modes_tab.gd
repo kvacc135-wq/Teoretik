@@ -4,6 +4,18 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const MusicData = preload("res://scripts/music/music_data.gd")
 const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
+const HelpLink = preload("res://scripts/ui/help_link.gd")
+const GlossaryText = preload("res://scripts/ui/glossary_text.gd")
+
+const MODE_TERMS = {
+	"ионийский": "mode_ionian",
+	"дорийский": "mode_dorian",
+	"фригийский": "mode_phrygian",
+	"лидийский": "mode_lydian",
+	"миксолидийский": "mode_mixolydian",
+	"эолийский": "mode_aeolian",
+	"локрийский": "mode_locrian"
+}
 
 var state = null
 var audio = null
@@ -11,6 +23,11 @@ var audio = null
 var _info_label: Label = null
 var _mode_list: ItemList = null
 var _detail_box: VBoxContainer = null
+
+func _make_body(markup: String, base_size: int = 14, base_color: Color = Color(0.910, 0.925, 0.953)) -> GlossaryText:
+	var body = GlossaryText.new()
+	body.setup(markup, base_size, base_color, Callable(state, "request_help"))
+	return body
 
 func _ready() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -25,8 +42,8 @@ func _build() -> void:
 	content.add_theme_constant_override("separation", 10)
 	add_child(content)
 
-	content.add_child(UiTheme.make_label("Гаммы и лады", 22, UiTheme.TEXT, false))
-	content.add_child(UiTheme.make_label("Лады построены от выбранной ноты. В списке сначала идут те, где есть все ноты аккорда, затем — неполные совпадения. Тоника + лад = тональность: например, до ионийский — это до мажор.", 15, UiTheme.MUTED))
+	content.add_child(HelpLink.make_link_button("Гаммы и лады", 22, UiTheme.TEXT, "mode_scale_key", state, "Справка: лад, гамма и тональность"))
+	content.add_child(_make_body("[[mode_scale_key|Лады]] построены от выбранной ноты. В списке сначала идут те, где есть все ноты аккорда, затем — неполные совпадения. [[mode_scale_key|Тоника + лад = тональность]]: например, до ионийский — это до мажор. Выбор лада — клик в списке; название лада в карточке открывает статью справки.", 15, UiTheme.MUTED))
 	_info_label = UiTheme.make_label("", 15, UiTheme.TEXT)
 	content.add_child(_info_label)
 
@@ -105,7 +122,7 @@ func _rebuild_detail(flat: bool) -> void:
 	var head = HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	_detail_box.add_child(head)
-	var title = UiTheme.make_label("%s · %s" % [Theory.note_label(tonic, flat), Theory.mode_full_title(mode_id)], 19, UiTheme.TEXT)
+	var title = HelpLink.make_link_button("%s · %s" % [Theory.note_label(tonic, flat), Theory.mode_full_title(mode_id)], 19, UiTheme.TEXT, "mode_" + mode_id, state, "Открыть статью о ладе")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	if not fit.is_empty():
@@ -114,7 +131,7 @@ func _rebuild_detail(flat: bool) -> void:
 		else:
 			head.add_child(UiTheme.make_chip("Неполное совпадение", UiTheme.TENSION_BG, UiTheme.TENSION_FG))
 
-	_detail_box.add_child(UiTheme.make_label("Формула ступеней: %s   (b — бемоль, # — диез)" % str(mode["formula"]), 15, UiTheme.ACCENT))
+	_detail_box.add_child(HelpLink.make_link_button("Формула ступеней: %s   (b — бемоль, # — диез)" % str(mode["formula"]), 15, UiTheme.TEXT, "scale_degrees", state, "Справка: ступени лада"))
 
 	var notes_flow = HFlowContainer.new()
 	notes_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -134,10 +151,10 @@ func _rebuild_detail(flat: bool) -> void:
 		notes_flow.add_child(chip)
 	_detail_box.add_child(UiTheme.make_label("● — ноты выбранного аккорда (жёлтые), ○ — остальные ноты лада (синие).", 13, UiTheme.MUTED))
 
-	_detail_box.add_child(UiTheme.make_label("Часто описывают как: %s. Это распространённые ассоциации, а не объективные или обязательные свойства лада." % str(mode["mood"]), 15, UiTheme.TEXT))
+	_detail_box.add_child(_make_body("Часто описывают как: %s. Это распространённые ассоциации, а не объективные или обязательные свойства лада. Подробнее: [[mode_%s|о ладе]] · [[interval_ear|как слышать лады]]." % [str(mode["mood"]), mode_id], 15, UiTheme.TEXT))
 	_detail_box.add_child(UiTheme.make_label("Отличие от ионийского: %s." % Theory.mode_diff_details(tonic, mode_id, flat), 14, UiTheme.MUTED))
 	if not fit.is_empty():
-		_detail_box.add_child(UiTheme.make_label("Почему предложен: " + Recommendations.fit_reason(fit, flat), 15, UiTheme.TEXT))
+		_detail_box.add_child(_make_body("Почему предложен: " + Recommendations.fit_reason(fit, flat) + " Подробнее: [[chord_basics|аккорд]] · [[mode_scale_key|тоника и лад]].", 15, UiTheme.TEXT))
 
 	var compare_panel = UiTheme.make_panel(UiTheme.PANEL_ALT, 12, 10, 8)
 	_detail_box.add_child(compare_panel)
@@ -145,23 +162,23 @@ func _rebuild_detail(flat: bool) -> void:
 	compare_box.add_theme_constant_override("separation", 4)
 	compare_panel.add_child(compare_box)
 	if state.fits.size() > 0:
-		compare_box.add_child(UiTheme.make_label("Чем отличаются подходящие лады", 16, UiTheme.TEXT, false))
+		compare_box.add_child(HelpLink.make_link_button("Чем отличаются подходящие лады", 16, UiTheme.TEXT, "modes_overview", state, "Справка: обзор диатонических ладов"))
 		for fit_item in state.fits:
 			var fit_mode_id = str(fit_item["mode_id"])
 			var fit_line = "%s — %s." % [Theory.mode_label(tonic, fit_mode_id, flat), Theory.mode_diff_details(tonic, fit_mode_id, flat)]
-			compare_box.add_child(UiTheme.make_label("• " + fit_line, 14, UiTheme.TEXT))
+			compare_box.add_child(_make_body(HelpLink.markup_from_plain("• " + fit_line, MODE_TERMS), 14, UiTheme.TEXT))
 	else:
 		compare_box.add_child(UiTheme.make_label("Полных совпадений нет", 16, UiTheme.TENSION, false))
-		compare_box.add_child(UiTheme.make_label("Ни один из семи ладов от этой ноты не содержит все ноты аккорда. В списке слева показаны ближайшие неполные варианты: используйте их для сравнения, а не как готовую рекомендацию.", 14, UiTheme.TEXT))
+		compare_box.add_child(_make_body("Ни один из семи ладов от этой ноты не содержит все ноты аккорда. В списке слева показаны ближайшие неполные варианты: используйте их для сравнения, а не как готовую рекомендацию. Подробнее: [[modes_overview|диатонические лады]] · [[chord_scale|аккорд и гамма]].", 14, UiTheme.TEXT))
 
 	var other_panel = UiTheme.make_panel(UiTheme.PANEL_DARK, 12, 10, 8)
 	_detail_box.add_child(other_panel)
 	var other_box = VBoxContainer.new()
 	other_box.add_theme_constant_override("separation", 4)
 	other_panel.add_child(other_box)
-	other_box.add_child(UiTheme.make_label("Другие тоники: тот же аккорд в других ладах", 16, UiTheme.TEXT, false))
+	other_box.add_child(HelpLink.make_link_button("Другие тоники: тот же аккорд в других ладах", 16, UiTheme.TEXT, "mode_scale_key", state, "Справка: тоника и гармонический центр"))
 	if state.shifted.size() > 0:
-		other_box.add_child(UiTheme.make_label("Одни и те же ноты звучат по-разному в зависимости от тоники и гармонического центра. Ниже — примеры, а не совет сменить центр.", 13, UiTheme.MUTED))
+		other_box.add_child(_make_body("Одни и те же ноты звучат по-разному в зависимости от [[mode_scale_key|тоники]] и гармонического центра. Ниже — примеры, а не совет сменить центр.", 13, UiTheme.MUTED))
 		var count = mini(6, state.shifted.size())
 		for i in range(count):
 			var other_fit = state.shifted[i]
@@ -174,7 +191,7 @@ func _rebuild_detail(flat: bool) -> void:
 				Theory.short_name(other_tonic, flat),
 				Theory.short_name(tonic, flat)
 			]
-			other_box.add_child(UiTheme.make_label(other_line, 14, UiTheme.TEXT))
+			other_box.add_child(_make_body(HelpLink.markup_from_plain(other_line, MODE_TERMS), 14, UiTheme.TEXT))
 		if state.shifted.size() > count:
 			other_box.add_child(UiTheme.make_label("Показаны первые %d из %d примеров." % [count, state.shifted.size()], 13, UiTheme.MUTED))
 	else:

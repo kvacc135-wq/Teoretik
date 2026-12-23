@@ -28,13 +28,37 @@ const ACCENT_BG = Color(0.120, 0.210, 0.360)
 const ACCENT_FG = Color(0.760, 0.870, 1.000)
 const PURPLE_BG = Color(0.220, 0.190, 0.310)
 const PURPLE_FG = Color(0.840, 0.770, 1.000)
+const BASE_FONT_SIZE := 15
+
+static var font_scale: float = 1.0
+
+static func scaled_size(base_size: int) -> int:
+	return maxi(8, int(round(float(base_size) * font_scale)))
+
+static func _theme_font_size_for(scale_value: float) -> int:
+	return maxi(8, int(round(float(BASE_FONT_SIZE) * scale_value)))
+
+static func _apply_theme_font_sizes(target_theme: Theme, normal_size: int) -> void:
+	target_theme.default_font_size = normal_size
+	for type_name in ["Button", "OptionButton", "CheckBox", "CheckButton", "ItemList", "TabContainer", "PopupMenu", "LineEdit", "SpinBox", "TooltipLabel", "MenuButton", "LinkButton"]:
+		target_theme.set_font_size("font_size", type_name, normal_size)
+	for item_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+		target_theme.set_font_size(item_name, "RichTextLabel", normal_size)
 
 static func make_theme() -> Theme:
 	var theme = Theme.new()
 	var font = SystemFont.new()
 	font.font_names = PackedStringArray(["Segoe UI", "Arial", "Noto Sans"])
+	var bold_font = SystemFont.new()
+	bold_font.font_names = PackedStringArray(["Segoe UI", "Arial", "Noto Sans"])
+	bold_font.font_weight = 600
 	theme.default_font = font
-	theme.default_font_size = 15
+	theme.set_font("normal_font", "RichTextLabel", font)
+	theme.set_font("bold_font", "RichTextLabel", bold_font)
+	theme.set_font("italics_font", "RichTextLabel", font)
+	theme.set_font("bold_italics_font", "RichTextLabel", bold_font)
+	theme.set_font("mono_font", "RichTextLabel", font)
+	_apply_theme_font_sizes(theme, _theme_font_size_for(font_scale))
 	theme.set_color("font_color", "Label", TEXT)
 	theme.set_color("font_color", "Button", TEXT)
 	theme.set_color("font_color", "OptionButton", TEXT)
@@ -73,10 +97,21 @@ static func make_panel(bg: Color, pad_h: int = 12, pad_v: int = 10, radius: int 
 	panel.add_theme_stylebox_override("panel", panel_box(bg, radius, pad_h, pad_v, border, border_width))
 	return panel
 
+static func _apply_rich_text_size(control: RichTextLabel, pixel_size: int) -> void:
+	for item_name in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+		control.add_theme_font_size_override(item_name, pixel_size)
+
+static func set_base_font_size(control: Control, base_size: int) -> void:
+	control.set_meta("base_font_size", base_size)
+	if control is RichTextLabel:
+		_apply_rich_text_size(control as RichTextLabel, scaled_size(base_size))
+	else:
+		control.add_theme_font_size_override("font_size", scaled_size(base_size))
+
 static func make_label(text: String = "", size: int = 15, color: Color = TEXT, auto_wrap: bool = true) -> Label:
 	var label = Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", size)
+	set_base_font_size(label, size)
 	label.add_theme_color_override("font_color", color)
 	if auto_wrap:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -126,3 +161,23 @@ static func clear_children(node: Node) -> void:
 	for child in node.get_children():
 		node.remove_child(child)
 		child.queue_free()
+
+static func apply_font_scale(root: Node, target_theme: Theme, scale_value: float) -> void:
+	font_scale = clampf(scale_value, 0.5, 3.0)
+	var normal_size = _theme_font_size_for(font_scale)
+	if target_theme != null:
+		_apply_theme_font_sizes(target_theme, normal_size)
+	_refresh_node_font_sizes(root, normal_size)
+
+static func _refresh_node_font_sizes(node: Node, normal_size: int) -> void:
+	if node is Control:
+		var control = node as Control
+		var size_to_apply = normal_size
+		if node.has_meta("base_font_size"):
+			size_to_apply = scaled_size(int(node.get_meta("base_font_size")))
+		if control is RichTextLabel:
+			_apply_rich_text_size(control as RichTextLabel, size_to_apply)
+		else:
+			control.add_theme_font_size_override("font_size", size_to_apply)
+	for child in node.get_children():
+		_refresh_node_font_sizes(child, normal_size)

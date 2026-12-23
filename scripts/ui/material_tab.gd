@@ -3,6 +3,8 @@ extends ScrollContainer
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const MusicData = preload("res://scripts/music/music_data.gd")
 const Theory = preload("res://scripts/music/theory.gd")
+const HelpLink = preload("res://scripts/ui/help_link.gd")
+const GlossaryText = preload("res://scripts/ui/glossary_text.gd")
 
 var state = null
 var audio = null
@@ -11,9 +13,9 @@ var _root_buttons: Array = []
 var _root_interval_labels: Array = []
 var _filter_btn: Button = null
 var _chord_option: OptionButton = null
-var _chord_desc: Label = null
+var _chord_desc = null
 var _inversion_option: OptionButton = null
-var _inversion_desc: Label = null
+var _inversion_desc = null
 var _chord_title: Label = null
 var _notes_flow: HFlowContainer = null
 var _sound_label: Label = null
@@ -45,8 +47,7 @@ func _build() -> void:
 	var root_header = HBoxContainer.new()
 	root_header.add_theme_constant_override("separation", 8)
 	root_box.add_child(root_header)
-	var root_title = UiTheme.make_label("1. Основная нота (тоника)", 17, UiTheme.TEXT, false)
-	root_title.tooltip_text = "Тоника — главная нота: относительно неё мы слушаем лад и строим аккорд. Она задаёт «точку отсчёта»."
+	var root_title = HelpLink.make_link_button("1. Основная нота (тоника)", 17, UiTheme.TEXT, "mode_scale_key", state, "Тоника — главная нота: относительно неё мы слушаем лад и строим аккорд. Нажмите, чтобы открыть справку.")
 	root_header.add_child(root_title)
 	var root_spacer = Control.new()
 	root_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -84,6 +85,7 @@ func _build() -> void:
 		interval_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		interval_label.custom_minimum_size = Vector2(0, 18)
 		interval_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		HelpLink.bind_label_help(interval_label, state)
 		cell.add_child(interval_label)
 		_root_interval_labels.append(interval_label)
 
@@ -93,8 +95,7 @@ func _build() -> void:
 	var chord_box = VBoxContainer.new()
 	chord_box.add_theme_constant_override("separation", 8)
 	chord_panel.add_child(chord_box)
-	var chord_title = UiTheme.make_label("2. Тип аккорда", 17, UiTheme.TEXT, false)
-	chord_title.tooltip_text = "Аккорд — несколько нот, звучащих вместе. Его тип задаёт интервалы от основной ноты."
+	var chord_title = HelpLink.make_link_button("2. Тип аккорда", 17, UiTheme.TEXT, "chord_basics", state, "Аккорд — несколько нот, звучащих вместе. Нажмите, чтобы открыть справку.")
 	chord_box.add_child(chord_title)
 	_chord_option = OptionButton.new()
 	_chord_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,7 +105,7 @@ func _build() -> void:
 		_chord_option.set_item_metadata(_chord_option.item_count - 1, str(chord["id"]))
 	_chord_option.item_selected.connect(_on_chord_selected)
 	chord_box.add_child(_chord_option)
-	_chord_desc = UiTheme.make_label("", 14, UiTheme.MUTED)
+	_chord_desc = GlossaryText.new()
 	chord_box.add_child(_chord_desc)
 
 	# Форма аккорда (обращение).
@@ -113,15 +114,14 @@ func _build() -> void:
 	var inversion_box = VBoxContainer.new()
 	inversion_box.add_theme_constant_override("separation", 8)
 	inversion_panel.add_child(inversion_box)
-	var inversion_title = UiTheme.make_label("3. Форма аккорда (обращение)", 17, UiTheme.TEXT, false)
-	inversion_title.tooltip_text = "Обращение — тот же аккорд, но с другой нижней нотой. Перестановка нот по октавам не меняет аккорд, но меняет бас и восприятие."
+	var inversion_title = HelpLink.make_link_button("3. Форма аккорда (обращение)", 17, UiTheme.TEXT, "inversions", state, "Обращение — тот же аккорд, но с другой нижней нотой. Нажмите, чтобы открыть справку.")
 	inversion_box.add_child(inversion_title)
 	_inversion_option = OptionButton.new()
 	_inversion_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inversion_option.tooltip_text = "Выберите форму аккорда: основной вид или обращение. Для трезвучий доступны основной вид и два обращения, для септаккордов — ещё и третье."
 	_inversion_option.item_selected.connect(_on_inversion_selected)
 	inversion_box.add_child(_inversion_option)
-	_inversion_desc = UiTheme.make_label("", 14, UiTheme.MUTED)
+	_inversion_desc = GlossaryText.new()
 	inversion_box.add_child(_inversion_desc)
 	inversion_box.add_child(UiTheme.make_label("Форма применяется к прослушиванию на этой вкладке. В редакторе фразы обращения подбираются автоматически галочкой «Аккорды в одной октаве».", 13, UiTheme.MUTED))
 
@@ -133,7 +133,7 @@ func _build() -> void:
 	result_panel.add_child(result_box)
 	_chord_title = UiTheme.make_label("", 20, UiTheme.CHORD)
 	result_box.add_child(_chord_title)
-	var notes_title = UiTheme.make_label("Ноты аккорда:", 15, UiTheme.TEXT, false)
+	var notes_title = HelpLink.make_link_button("Ноты аккорда:", 15, UiTheme.TEXT, "chord_basics", state, "Справка: аккорды и их ноты")
 	result_box.add_child(notes_title)
 	_notes_flow = HFlowContainer.new()
 	_notes_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -176,7 +176,8 @@ func refresh() -> void:
 	var root = int(state.root_pc)
 	var chord_id = str(state.chord_id)
 	var chord = MusicData.chord_by_id(chord_id)
-	_chord_desc.text = "Что это: " + str(chord["desc"])
+	var desc_markup = str(chord.get("desc_help", str(chord["desc"])))
+	_chord_desc.setup("Что это: " + desc_markup, 14, UiTheme.MUTED, Callable(state, "request_help"))
 	var symbol = Theory.chord_symbol(root, chord_id, flat)
 	_chord_title.text = "Аккорд %s: %s, %s" % [
 		symbol,
@@ -190,8 +191,7 @@ func refresh() -> void:
 
 	UiTheme.clear_children(_notes_flow)
 	for pc in chord_pcs:
-		var chip = UiTheme.make_chip("● " + Theory.note_label(int(pc), flat), UiTheme.CHORD_BG, UiTheme.CHORD_FG)
-		chip.tooltip_text = "Нота входит в выбранный аккорд"
+		var chip = HelpLink.make_help_chip("● " + Theory.note_label(int(pc), flat), UiTheme.CHORD_BG, UiTheme.CHORD_FG, "notes_octaves", state, "Справка: ноты и октавы")
 		_notes_flow.add_child(chip)
 
 	var note_midi = Theory.note_midi(root, int(state.melody_octave))
@@ -236,6 +236,7 @@ func _apply_root_filter(root: int, chord_id: String, chord_pcs: Array, flat: boo
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			label.text = ""
+			HelpLink.set_label_help(label, "", UiTheme.MUTED)
 			label.modulate = Color(1, 1, 1, 0)
 			continue
 
@@ -248,7 +249,8 @@ func _apply_root_filter(root: int, chord_id: String, chord_pcs: Array, flat: boo
 			var interval_name = str(root_names[found_index]) if found_index < root_names.size() else "нота аккорда"
 			label.text = interval_name
 			var colors = UiTheme.interval_colors(Theory.interval_family(interval_name))
-			label.add_theme_color_override("font_color", colors[1])
+			HelpLink.set_label_help(label, HelpLink.article_for_interval(interval_name), colors[1])
+			label.tooltip_text = "Справка: " + interval_name
 			if interval_name == "основной тон":
 				btn.tooltip_text = "Нота %s — основной тон (корень) аккорда %s." % [Theory.note_label(pc, flat), chord_symbol]
 			else:
@@ -260,6 +262,7 @@ func _apply_root_filter(root: int, chord_id: String, chord_pcs: Array, flat: boo
 				]
 		else:
 			label.text = ""
+			HelpLink.set_label_help(label, "", UiTheme.MUTED)
 			btn.tooltip_text = "Выбрать эту ноту как основную (тонику)"
 
 func _on_filter_toggled(_enabled: bool) -> void:
@@ -277,7 +280,7 @@ func _refresh_inversion_options(chord_id: String, chord_pcs: Array, flat: bool) 
 		_inversion_option.set_item_metadata(_inversion_option.item_count - 1, inv)
 	_select_inversion_option(int(state.chord_inversion))
 	_inversion_option.set_block_signals(false)
-	_inversion_desc.text = _inversion_text(chord_id, chord_pcs, int(state.chord_inversion), flat)
+	_inversion_desc.setup(_inversion_text(chord_id, chord_pcs, int(state.chord_inversion), flat), 14, UiTheme.MUTED, Callable(state, "request_help"))
 
 func _select_inversion_option(value: int) -> void:
 	for i in range(_inversion_option.item_count):
@@ -290,12 +293,12 @@ func _select_inversion_option(value: int) -> void:
 func _inversion_text(chord_id: String, chord_pcs: Array, inversion: int, flat: bool) -> String:
 	var bass_short = Theory.short_name(int(chord_pcs[inversion]), flat)
 	if inversion == 0:
-		return "Основной вид: в басу — основной тон (%s). Аккорд построен от корня вверх; это исходная форма. Ощущение устойчивости — распространённая ассоциация, а не правило." % bass_short
+		return "[[inversions|Основной вид]]: в басу — основной тон (%s). [[chord_basics|Аккорд]] построен от корня вверх; это исходная форма. Ощущение устойчивости — распространённая ассоциация, а не правило." % bass_short
 	if inversion == 1:
-		return "1-е обращение: в басу — %s (%s). Это тот же аккорд, но нижняя нота другая; часто звучит мягче и менее устойчиво, чем основной вид (распространённая ассоциация)." % [Theory.chord_tone_role(chord_id, 1), bass_short]
+		return "[[inversions|1-е обращение]]: в басу — %s (%s). Это тот же [[chord_basics|аккорд]], но нижняя нота другая; часто звучит мягче и менее устойчиво, чем основной вид (распространённая ассоциация)." % [Theory.chord_tone_role(chord_id, 1), bass_short]
 	if inversion == 2:
-		return "2-е обращение: в басу — квинта (%s). Тот же аккорд с другой опорой внизу; часто воспринимается как менее устойчивый, «парящий» (распространённая ассоциация)." % bass_short
-	return "3-е обращение: в басу — септима (%s). Самый неустойчивый вид септаккорда: седьмая ступень в басу обычно стремится разрешиться вниз (подсказка, не правило)." % bass_short
+		return "[[inversions|2-е обращение]]: в басу — квинта (%s). Тот же [[chord_basics|аккорд]] с другой опорой внизу; часто воспринимается как менее устойчивый, «парящий» (распространённая ассоциация)." % bass_short
+	return "[[inversions|3-е обращение]]: в басу — септима (%s). Самый неустойчивый вид септаккорда: седьмая ступень в басу обычно стремится разрешиться вниз (подсказка, не правило)." % bass_short
 
 func _midi_names(midis: Array, flat: bool) -> String:
 	var names = []

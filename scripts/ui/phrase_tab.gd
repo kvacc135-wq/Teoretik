@@ -3,9 +3,16 @@ extends ScrollContainer
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Theory = preload("res://scripts/music/theory.gd")
 const Recommendations = preload("res://scripts/music/recommendations.gd")
+const HelpLink = preload("res://scripts/ui/help_link.gd")
+const GlossaryText = preload("res://scripts/ui/glossary_text.gd")
 
 var state = null
 var audio = null
+
+func _make_body(markup: String, base_size: int = 14, base_color: Color = Color(0.910, 0.925, 0.953)) -> GlossaryText:
+	var body = GlossaryText.new()
+	body.setup(markup, base_size, base_color, Callable(state, "request_help"))
+	return body
 
 var _info_label: Label = null
 var _message_label: Label = null
@@ -35,8 +42,8 @@ func _build() -> void:
 	content.add_theme_constant_override("separation", 10)
 	add_child(content)
 
-	content.add_child(UiTheme.make_label("Редактор фразы", 22, UiTheme.TEXT, false))
-	content.add_child(UiTheme.make_label("Соберите последовательность шагов: в каждом шаге можно выбрать один аккорд и одну ноту мелодии. Шагов может быть сколько угодно — добавляйте их кнопкой «+ Добавить шаг». Темп и такты не задаются: шаги сменяются каждые 2.5 с. По умолчанию включено «Повторять»: последовательность идёт по кругу, и каждый шаг, включая последний, длится 2.5 с и плавно затухает. Если снять галочку, фраза проиграется один раз, а последний шаг дозвучит сэмпл до конца. Галочка «Аккорды в одной октаве» автоматически подбирает обращения, чтобы все аккорды укладывались в одну октаву C–B и не прыгали вверх; под каждым аккордом видно, какие ноты звучат и какая это форма. Октавы аккордов и мелодии выбираются переключателями в шапке.", 15, UiTheme.MUTED))
+	content.add_child(HelpLink.make_link_button("Редактор фразы", 22, UiTheme.TEXT, "phrase_melody", state, "Справка: мелодия, мотив и фраза"))
+	content.add_child(_make_body("Соберите последовательность шагов: в каждом шаге можно выбрать один [[chord_basics|аккорд]] и одну ноту [[phrase_melody|мелодии]]. Шагов может быть сколько угодно — добавляйте их кнопкой «+ Добавить шаг». Темп и такты не задаются: шаги сменяются каждые 2.5 с. По умолчанию включено «Повторять»: последовательность идёт по кругу, и каждый шаг, включая последний, длится 2.5 с и плавно затухает. Если снять галочку, фраза проиграется один раз, а последний шаг дозвучит сэмпл до конца. Галочка «Аккорды в одной октаве» автоматически подбирает [[inversions|обращения]], чтобы все аккорды укладывались в одну октаву C–B и не прыгали вверх; под каждым аккордом видно, какие ноты звучат и какая это форма. [[voicings_register|Подробнее о регистре и обращениях]] · [[mode_scale_key|лад и тоника]] · [[guitar_tab|табулатура]]. Октавы аккордов и мелодии выбираются переключателями в шапке.", 15, UiTheme.MUTED))
 	_info_label = UiTheme.make_label("", 15, UiTheme.ACCENT)
 	content.add_child(_info_label)
 
@@ -89,7 +96,7 @@ func _build() -> void:
 	_message_label = UiTheme.make_label("", 14, UiTheme.MUTED)
 	content.add_child(_message_label)
 
-	content.add_child(UiTheme.make_label("Обозначения и цвет текста в ячейках: ● / жёлтый — нота аккорда; ○ / синий — другая нота лада; ! / красный — нота вне лада; — / серый — пауза или аккорд не выбран. Статус относится к аккорду этого же шага и является приблизительной подсказкой.", 14, UiTheme.TEXT))
+	content.add_child(_make_body("Обозначения и цвет текста в ячейках: ● / жёлтый — нота [[chord_basics|аккорда]]; ○ / синий — другая нота [[mode_scale_key|лада]]; ! / красный — нота вне лада; — / серый — пауза или аккорд не выбран. Статус относится к аккорду этого же шага и является приблизительной подсказкой. Подробнее: [[harmonic_functions|устойчивость и напряжение]] · [[phrase_melody|мелодия и фраза]].", 14, UiTheme.TEXT))
 
 	var steps_panel = UiTheme.make_panel(UiTheme.PANEL, 12, 10, 8)
 	steps_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -103,7 +110,7 @@ func _build() -> void:
 
 	_summary_label = UiTheme.make_label("", 14, UiTheme.TEXT)
 	content.add_child(_summary_label)
-	content.add_child(UiTheme.make_label("Статусы — приблизительная теоретическая подсказка: учитывается только совпадение нот с аккордом шага, а не ритм, мелодическая линия и контекст. При смене лада или тоники аккорды пересчитываются по ступеням, а ноты мелодии сохраняются; если нота выпадает из нового лада, появляется отметка «!».", 13, UiTheme.MUTED))
+	content.add_child(_make_body("Статусы — приблизительная теоретическая подсказка: учитывается только совпадение нот с аккордом шага, а не ритм, мелодическая линия и контекст. При смене лада или тоники аккорды пересчитываются по ступеням, а ноты мелодии сохраняются; если нота выпадает из нового лада, появляется отметка «!». Подробнее: [[voicings_register|регистр и обращения]] · [[guitar_tab|табулатура]].", 13, UiTheme.MUTED))
 
 	if audio != null:
 		audio.playback_finished.connect(_on_audio_finished)
@@ -114,7 +121,7 @@ func _make_option_button(tooltip: String) -> OptionButton:
 	btn.clip_text = true
 	btn.custom_minimum_size = Vector2(200, 36)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.add_theme_font_size_override("font_size", 14)
+	UiTheme.set_base_font_size(btn, 14)
 	btn.tooltip_text = tooltip
 	return btn
 
@@ -151,6 +158,7 @@ func _create_step_card(step_index: int) -> Dictionary:
 	card["chord_btn"] = chord_btn
 
 	var voicing_label = UiTheme.make_label("", 12, UiTheme.MUTED)
+	HelpLink.bind_label_help(voicing_label, state)
 	box.add_child(voicing_label)
 	card["voicing_label"] = voicing_label
 
@@ -253,7 +261,7 @@ func _update_voicing_label(card: Dictionary, step_index: int, tonic: int, mode_i
 	var degree = state.phrase.get_chord_degree(step_index)
 	if degree < 0:
 		label.text = "Аккорд не выбран"
-		label.add_theme_color_override("font_color", UiTheme.MUTED)
+		HelpLink.set_label_help(label, "", UiTheme.MUTED)
 		return
 	var uniform = _uniform_toggle.button_pressed
 	var midis = state.phrase.chord_midis(tonic, mode_id, degree, int(state.chord_octave), uniform)
@@ -262,7 +270,7 @@ func _update_voicing_label(card: Dictionary, step_index: int, tonic: int, mode_i
 		var triad = Theory.degree_triad(tonic, mode_id, degree)
 		inv = Theory.voicing_inversion(triad["pcs"], midis)
 	label.text = "Звучит: %s · %s" % [_midi_names(midis, flat), Theory.inversion_name(inv)]
-	label.add_theme_color_override("font_color", UiTheme.CHORD_FG)
+	HelpLink.set_label_help(label, "inversions", UiTheme.CHORD_FG)
 
 func _midi_names(midis: Array, flat: bool) -> String:
 	var names = []

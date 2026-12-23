@@ -7,6 +7,9 @@ const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 const SampleBank = preload("res://scripts/audio/sample_bank.gd")
 const AppState = preload("res://scripts/app_state.gd")
 const Guitar = preload("res://scripts/music/guitar.gd")
+const HelpContent = preload("res://scripts/help/help_content.gd")
+const HelpReference = preload("res://scripts/help/help_reference.gd")
+const HelpLink = preload("res://scripts/ui/help_link.gd")
 
 var _passed := 0
 var _failed := 0
@@ -20,6 +23,7 @@ func _initialize() -> void:
 	_test_phrase()
 	_test_samples()
 	_test_guitar()
+	_test_help()
 	print("")
 	if _failed == 0:
 		print("ВСЕ ТЕСТЫ ПРОЙДЕНЫ: %d" % _passed)
@@ -475,6 +479,113 @@ func _test_phrase() -> void:
 	_ok(not p.has_content(), "очистка фразы")
 	_eq(p.step_count(), 4, "очистка возвращает 4 пустых шага")
 	_eq_arr(p.to_steps(0, "ionian")[0]["chord_midis"], [], "после очистки шаг пуст")
+
+func _test_help() -> void:
+	print("--- Справка ---")
+	var expected_ids = [
+		"help_guide", "sound_pitch", "notes_octaves", "accidentals_enharmonic", "chromatic_diatonic",
+		"interval_basics", "interval_table", "interval_second", "interval_third", "interval_fourth", "interval_fifth", "interval_seventh",
+		"interval_quality", "interval_tritone", "interval_inversion", "interval_consonance", "interval_compound", "interval_ear",
+		"chord_basics", "triads", "sus_chords", "sevenths", "inversions", "voicings_register", "nonchord_tones",
+		"mode_scale_key", "scale_degrees", "major_minor", "harmonic_melodic_minor", "modes_overview",
+		"mode_ionian", "mode_dorian", "mode_phrygian", "mode_lydian", "mode_mixolydian", "mode_aeolian", "mode_locrian",
+		"parallel_relative", "pentatonic_blues", "symmetric_scales", "melodic_minor_modes", "chord_scale",
+		"circle_of_fifths", "keys_related", "harmonic_functions", "diatonic_chords", "cadences", "voice_leading",
+		"secondary_dominants", "borrowed_chords", "modulations", "substitutions", "phrase_melody",
+		"rhythm_basics", "note_values", "syncopation_groove", "tempo_bpm", "harmonic_rhythm",
+		"guitar_tab", "guitar_shapes", "guitar_melody", "capo_transpose",
+		"ear_training", "solfeggio", "practice_app", "sources"
+	]
+	for article_id in expected_ids:
+		_ok(HelpContent.has_article(article_id), "статья существует: " + article_id)
+
+	var chapters = HelpContent.chapters()
+	var seen_ids = {}
+	var links_ok = true
+	var text_ok = true
+	for chapter in chapters:
+		var chapter_id = str(chapter["id"])
+		if seen_ids.has("chapter:" + chapter_id):
+			links_ok = false
+			_ok(false, "дубликат главы: " + chapter_id)
+		seen_ids["chapter:" + chapter_id] = true
+		if str(chapter["title"]) == "" or chapter["articles"].is_empty():
+			text_ok = false
+			_ok(false, "пустая глава: " + chapter_id)
+		for article in chapter["articles"]:
+			var article_id = str(article["id"])
+			if seen_ids.has(article_id):
+				links_ok = false
+				_ok(false, "дубликат статьи: " + article_id)
+			seen_ids[article_id] = true
+			if str(article["title"]) == "" or str(article["body"]).length() < 80:
+				text_ok = false
+				_ok(false, "пустая или слишком короткая статья: " + article_id)
+			var parsed = HelpLink.parse_markup(str(article["body"]))
+			for target_id in parsed["link_ids"]:
+				if not HelpContent.has_article(str(target_id)):
+					links_ok = false
+					_ok(false, "битая ссылка %s в статье %s" % [str(target_id), article_id])
+			if str(parsed["plain_text"]).find("[[") >= 0:
+				links_ok = false
+				_ok(false, "неразобранная ссылка в статье " + article_id)
+	_ok(links_ok, "все ссылки справки ведут на существующие статьи")
+	_ok(text_ok, "все главы и статьи справки заполнены")
+	_eq(HelpContent.chapters().size(), 10, "10 глав справки")
+
+	var parsed_sample = HelpLink.parse_markup("Текст [[chord_basics|аккорд]] и [b][[triads|трезвучие]][/b].")
+	_eq_arr(parsed_sample["link_ids"], ["chord_basics", "triads"], "parse_markup: id ссылок")
+	_eq(str(parsed_sample["plain_text"]), "Текст аккорд и [b]трезвучие[/b].", "parse_markup: текст без разметки")
+	var sample_bb = HelpLink.compose_bbcode(parsed_sample["segments"], "ffffff", "5b9cf5", 1)
+	_ok(sample_bb.find("[url=1]") >= 0 and sample_bb.find("[color=#5b9cf5]") >= 0, "compose_bbcode: подсветка ссылки")
+	var auto_markup = HelpLink.markup_from_plain("Мажорный аккорд и большая терция.", {"аккорд": "chord_basics", "большая терция": "interval_third"})
+	var auto_parsed = HelpLink.parse_markup(auto_markup)
+	_eq_arr(auto_parsed["link_ids"], ["chord_basics", "interval_third"], "markup_from_plain: ссылки")
+	_eq(str(auto_parsed["plain_text"]), "Мажорный аккорд и большая терция.", "markup_from_plain: текст сохранён")
+
+	var expected_intervals = {"ч.1": 0, "м.2": 1, "б.2": 2, "м.3": 3, "б.3": 4, "ч.4": 5, "ув.4": 6, "ум.5": 6, "ч.5": 7, "ув.5": 8, "м.6": 8, "б.6": 9, "ум.7": 9, "м.7": 10, "б.7": 11, "ч.8": 12}
+	_eq(HelpReference.INTERVALS.size(), 16, "16 простых интервалов в справочнике")
+	var intervals_ok = true
+	for item in HelpReference.INTERVALS:
+		var short_name = str(item["short"])
+		if not expected_intervals.has(short_name) or int(expected_intervals[short_name]) != int(item["semitones"]):
+			intervals_ok = false
+			_ok(false, "неверные полутоны для " + short_name)
+	_ok(intervals_ok, "полутоны интервалов согласованы")
+
+	var modes_ok = true
+	_eq(HelpReference.MODES_TABLE.size(), 7, "7 ладов в справочнике")
+	for item in HelpReference.MODES_TABLE:
+		var mode_data = MusicData.mode_by_id(str(item["id"]))
+		if item["intervals"] != mode_data["intervals"] or str(item["formula"]) != str(mode_data["formula"]):
+			modes_ok = false
+			_ok(false, "формула/интервалы лада расходятся с MusicData: " + str(item["id"]))
+	_ok(modes_ok, "таблица ладов согласована с MusicData")
+	for item in HelpReference.TRIAD_FORMULAS:
+		_eq_arr(item["intervals"], MusicData.chord_by_id(str(item["id"]))["intervals"], "трезвучие " + str(item["id"]))
+	for item in HelpReference.SEVENTH_FORMULAS:
+		if MusicData.has_chord(str(item["id"])):
+			_eq_arr(item["intervals"], MusicData.chord_by_id(str(item["id"]))["intervals"], "септаккорд " + str(item["id"]))
+		else:
+			_eq(item["intervals"].size(), 4, "четыре тона у " + str(item["id"]))
+
+	_eq_arr(HelpReference.SHARP_ORDER, ["F", "C", "G", "D", "A", "E", "B"], "порядок диезов")
+	_eq_arr(HelpReference.FLAT_ORDER, ["B", "E", "A", "D", "G", "C", "F"], "порядок бемолей")
+	_eq(HelpReference.CIRCLE_TABLE.size(), 15, "15 тональностей в круге")
+	var circle_ok = true
+	for item in HelpReference.CIRCLE_TABLE:
+		var count = int(item["count"])
+		var major_pc = int(item["major_pc"])
+		var minor_pc = int(item["minor_pc"])
+		if posmod(major_pc - 7 * count, 12) != 0:
+			circle_ok = false
+			_ok(false, "неверная тоника мажора в круге: " + str(item["major"]))
+		if minor_pc != posmod(major_pc - 3, 12):
+			circle_ok = false
+			_ok(false, "неверный параллельный минор: " + str(item["minor"]))
+	_ok(circle_ok, "кварто-квинтовый круг согласован")
+	_eq(HelpReference.accidentals_label(7), "7#", "7 диезов")
+	_eq(HelpReference.accidentals_label(-3), "3b", "3 бемоля")
 
 func _check_position(midi: int, expected_string: int, expected_fret: int, label: String) -> void:
 	var pos = Guitar.melody_position(midi)
