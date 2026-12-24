@@ -26,6 +26,7 @@ var _seq_running: bool = false
 var _seq_loop: bool = true
 var _seq_mode: String = "midi"
 var _seq_source: String = "bass"
+var _seq_note_delay_sec: float = 0.0
 var _current_step_players: Array = []
 var _active_notified: bool = false
 
@@ -67,7 +68,7 @@ func _acquire_player() -> AudioStreamPlayer:
 	fallback_player.stream = null
 	return fallback_player
 
-func _trigger_playback(playback: Dictionary, volume_db: float) -> AudioStreamPlayer:
+func _trigger_playback(playback: Dictionary, volume_db: float, delay_sec: float = 0.0) -> AudioStreamPlayer:
 	if playback.is_empty():
 		return null
 	var stream = playback.get("stream") as AudioStream
@@ -78,26 +79,31 @@ func _trigger_playback(playback: Dictionary, volume_db: float) -> AudioStreamPla
 	player.stream = stream
 	player.volume_db = volume_db
 	player.pitch_scale = float(playback.get("pitch_scale", 1.0))
-	player.play()
+	var delay_left = maxf(delay_sec, 0.0)
+	var started_now = delay_left <= 0.0
+	if started_now:
+		player.play()
 	_voices.append({
 		"player": player,
 		"base_db": volume_db,
 		"fade_left": 0.0,
 		"fade_total": 0.0,
-		"fading": false
+		"fading": false,
+		"delay_left": delay_left,
+		"started": started_now
 	})
 	return player
 
-func _trigger_midi(midi: int, volume_db: float, source: String) -> AudioStreamPlayer:
+func _trigger_midi(midi: int, volume_db: float, source: String, delay_sec: float = 0.0) -> AudioStreamPlayer:
 	var playback = {}
 	if source == "guitar":
 		playback = _guitar_bank.get_by_midi(midi)
 	else:
 		playback = _bank.get_playback(midi)
-	return _trigger_playback(playback, volume_db)
+	return _trigger_playback(playback, volume_db, delay_sec)
 
-func _trigger_guitar_position(string_index: int, fret: int, volume_db: float) -> AudioStreamPlayer:
-	return _trigger_playback(_guitar_bank.get_by_position(string_index, fret), volume_db)
+func _trigger_guitar_position(string_index: int, fret: int, volume_db: float, delay_sec: float = 0.0) -> AudioStreamPlayer:
+	return _trigger_playback(_guitar_bank.get_by_position(string_index, fret), volume_db, delay_sec)
 
 func _fade_players(players: Array) -> void:
 	if players.is_empty():
@@ -112,6 +118,12 @@ func _update_voices(delta: float) -> void:
 	for i in range(_voices.size() - 1, -1, -1):
 		var voice = _voices[i]
 		var player: AudioStreamPlayer = voice["player"]
+		if not bool(voice.get("started", true)):
+			voice["delay_left"] = float(voice.get("delay_left", 0.0)) - delta
+			if float(voice["delay_left"]) <= 0.0:
+				player.play()
+				voice["started"] = true
+			continue
 		if bool(voice["fading"]):
 			voice["fade_left"] = float(voice["fade_left"]) - delta
 			if float(voice["fade_left"]) <= 0.0:
@@ -132,10 +144,15 @@ func _start_step(step_index: int) -> Array:
 	var step = _seq_steps[step_index]
 	if _seq_mode == "tab":
 		if step.has("chord_notes"):
-			for note in step["chord_notes"]:
-				var tab_note_player = _trigger_guitar_position(int(note["string_index"]), int(note["fret"]), GUITAR_CHORD_VOLUME_DB)
+			var ordered_notes = step["chord_notes"].duplicate()
+			ordered_notes.sort_custom(func(a, b): return int(a["string_index"]) < int(b["string_index"]))
+			var note_order = 0
+			for note in ordered_notes:
+				var note_delay = float(note_order) * _seq_note_delay_sec
+				var tab_note_player = _trigger_guitar_position(int(note["string_index"]), int(note["fret"]), GUITAR_CHORD_VOLUME_DB, note_delay)
 				if tab_note_player != null:
 					started.append(tab_note_player)
+					note_order += 1
 		if step.has("melody_note"):
 			var melody: Dictionary = step["melody_note"]
 			if not melody.is_empty():
@@ -147,10 +164,15 @@ func _start_step(step_index: int) -> Array:
 	var chord_volume = GUITAR_CHORD_VOLUME_DB if _seq_source == "guitar" else CHORD_VOLUME_DB
 	var melody_volume = GUITAR_MELODY_VOLUME_DB if _seq_source == "guitar" else MELODY_VOLUME_DB
 	if step.has("chord_midis"):
-		for midi in step["chord_midis"]:
-			var chord_player = _trigger_midi(int(midi), chord_volume, _seq_source)
+		var ordered_midis = step["chord_midis"].duplicate()
+		ordered_midis.sort()
+		var chord_order = 0
+		for midi in ordered_midis:
+			var chord_delay = float(chord_order) * _seq_note_delay_sec
+			var chord_player = _trigger_midi(int(midi), chord_volume, _seq_source, chord_delay)
 			if chord_player != null:
 				started.append(chord_player)
+				chord_order += 1
 	if step.has("melody_midi") and int(step["melody_midi"]) >= 0:
 		var melody_player = _trigger_midi(int(step["melody_midi"]), melody_volume, _seq_source)
 		if melody_player != null:
@@ -190,23 +212,29 @@ func play_note(midi: int, source: String = "bass") -> void:
 	if player != null:
 		_active_notified = true
 
-func play_chord(midis: Array, source: String = "bass") -> void:
+func play_chord(midis: Array, source: String = "bass", note_delay_ms: float = 0.0) -> void:
 	stop()
 	var started = false
 	var volume = GUITAR_CHORD_VOLUME_DB if source == "guitar" else CHORD_VOLUME_DB
-	for midi in midis:
-		var player = _trigger_midi(int(midi), volume, source)
+	var ordered_midis = midis.duplicate()
+	ordered_midis.sort()
+	var delay_sec = maxf(note_delay_ms, 0.0) / 1000.0
+	var order = 0
+	for midi in ordered_midis:
+		var player = _trigger_midi(int(midi), volume, source, float(order) * delay_sec)
 		if player != null:
 			started = true
+			order += 1
 	if started:
 		_active_notified = true
 
-func play_steps(steps: Array, loop_enabled: bool = true, source: String = "bass") -> void:
+func play_steps(steps: Array, loop_enabled: bool = true, source: String = "bass", note_delay_ms: float = 0.0) -> void:
 	stop()
 	if steps.is_empty():
 		return
 	_seq_mode = "midi"
 	_seq_source = "guitar" if source == "guitar" else "bass"
+	_seq_note_delay_sec = maxf(note_delay_ms, 0.0) / 1000.0
 	_seq_steps = steps.duplicate()
 	_seq_loop = loop_enabled
 	_seq_index = 0
@@ -215,12 +243,13 @@ func play_steps(steps: Array, loop_enabled: bool = true, source: String = "bass"
 	_active_notified = true
 	_current_step_players = _start_step(0)
 
-func play_tab_steps(steps: Array, loop_enabled: bool = false) -> void:
+func play_tab_steps(steps: Array, loop_enabled: bool = false, note_delay_ms: float = 0.0) -> void:
 	stop()
 	if steps.is_empty():
 		return
 	_seq_mode = "tab"
 	_seq_source = "guitar"
+	_seq_note_delay_sec = maxf(note_delay_ms, 0.0) / 1000.0
 	_seq_steps = steps.duplicate()
 	_seq_loop = loop_enabled
 	_seq_index = 0
@@ -237,6 +266,7 @@ func stop() -> void:
 	_seq_steps = []
 	_seq_index = -1
 	_seq_timer = 0.0
+	_seq_note_delay_sec = 0.0
 	_current_step_players = []
 	_active_notified = false
 	_stop_all_voices()

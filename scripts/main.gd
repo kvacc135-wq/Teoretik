@@ -39,6 +39,8 @@ func _ready() -> void:
 	state.language = _valid_language(str(saved.get("language", "en")))
 	state.font_scale_percent = clampi(int(saved.get("font_scale_percent", AppState.FONT_SCALE_DEFAULT)), AppState.FONT_SCALE_MIN, AppState.FONT_SCALE_MAX)
 	state.sound_source = _valid_sound_source(str(saved.get("sound_source", SOUND_SOURCE_DEFAULT)))
+	state.guitar_shape_mode = _valid_shape_mode(str(saved.get("guitar_shape_mode", "auto")))
+	state.chord_delay_ms = clampi(int(saved.get("chord_delay_ms", AppState.CHORD_DELAY_DEFAULT)), AppState.CHORD_DELAY_MIN, AppState.CHORD_DELAY_MAX)
 	var default_octave = AppState.default_octave_for_source(state.sound_source)
 	state.chord_octave = default_octave
 	state.melody_octave = default_octave
@@ -165,6 +167,11 @@ func _valid_sound_source(code: String) -> String:
 		return "guitar"
 	return "bass"
 
+func _valid_shape_mode(code: String) -> String:
+	if code == "low" or code == "high":
+		return code
+	return "auto"
+
 func _load_settings() -> Dictionary:
 	var config = ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
@@ -172,7 +179,9 @@ func _load_settings() -> Dictionary:
 	return {
 		"language": str(config.get_value("ui", "language", "en")),
 		"font_scale_percent": int(config.get_value("ui", "font_scale_percent", AppState.FONT_SCALE_DEFAULT)),
-		"sound_source": str(config.get_value("ui", "sound_source", SOUND_SOURCE_DEFAULT))
+		"sound_source": str(config.get_value("ui", "sound_source", SOUND_SOURCE_DEFAULT)),
+		"guitar_shape_mode": str(config.get_value("ui", "guitar_shape_mode", "auto")),
+		"chord_delay_ms": int(config.get_value("ui", "chord_delay_ms", AppState.CHORD_DELAY_DEFAULT))
 	}
 
 func _save_setting(key: String, value) -> void:
@@ -255,6 +264,14 @@ func _on_state_changed(what: String) -> void:
 		return
 	if what == "sound":
 		_save_setting("sound_source", state.sound_source)
+	if what == "guitar_shapes":
+		_save_setting("guitar_shape_mode", state.guitar_shape_mode)
+		_queue_tabs_refresh()
+		return
+	if what == "chord_delay":
+		_save_setting("chord_delay_ms", state.chord_delay_ms)
+		_queue_tabs_refresh()
+		return
 	_sync_octave_controls()
 	_sync_sound_control()
 	_refresh_header()
