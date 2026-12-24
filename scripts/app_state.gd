@@ -8,6 +8,10 @@ const PhraseModel = preload("res://scripts/music/phrase_model.gd")
 const FONT_SCALE_MIN := 80
 const FONT_SCALE_MAX := 160
 const FONT_SCALE_DEFAULT := 100
+const CHORD_DELAY_MIN := 0
+const CHORD_DELAY_MAX := 120
+const CHORD_DELAY_STEP := 5
+const CHORD_DELAY_DEFAULT := 25
 
 signal changed(what: String)
 signal help_requested(article_id: String)
@@ -22,6 +26,8 @@ var sound_source: String = "bass"
 var chord_octave: int = 4
 var melody_octave: int = 4
 var chord_inversion: int = 0
+var guitar_shape_mode: String = "auto"
+var chord_delay_ms: int = CHORD_DELAY_DEFAULT
 var phrase = null
 
 var fit_result: Dictionary = {}
@@ -99,6 +105,21 @@ func set_font_scale_percent(value: int) -> void:
 		return
 	font_scale_percent = clamped
 	changed.emit("font")
+
+func set_guitar_shape_mode(id: String) -> void:
+	if id != "auto" and id != "low" and id != "high":
+		return
+	if id == guitar_shape_mode:
+		return
+	guitar_shape_mode = id
+	changed.emit("guitar_shapes")
+
+func set_chord_delay_ms(value: int) -> void:
+	var clamped = clampi(value, CHORD_DELAY_MIN, CHORD_DELAY_MAX)
+	if clamped == chord_delay_ms:
+		return
+	chord_delay_ms = clamped
+	changed.emit("chord_delay")
 
 static func default_octave_for_source(source: String) -> int:
 	return 3 if source == "guitar" else 4

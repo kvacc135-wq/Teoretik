@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_phrase()
 	_test_samples()
 	_test_guitar()
+	_test_guitar_shapes()
 	_test_guitar_samples()
 	_test_help()
 	_test_localization()
@@ -391,6 +392,23 @@ func _test_app_state() -> void:
 	_eq(app.font_scale_percent, 160, "верхняя граница масштаба")
 	app.set_font_scale_percent(10)
 	_eq(app.font_scale_percent, 80, "нижняя граница масштаба")
+	_eq(app.guitar_shape_mode, "auto", "старт: аппликатуры авто")
+	app.set_guitar_shape_mode("low")
+	_eq(app.guitar_shape_mode, "low", "режим низкой позиции")
+	app.set_guitar_shape_mode("bad")
+	_eq(app.guitar_shape_mode, "low", "неизвестный режим аппликатур игнорируется")
+	app.set_guitar_shape_mode("high")
+	_eq(app.guitar_shape_mode, "high", "режим высокой позиции")
+	_eq(AppState.CHORD_DELAY_DEFAULT, 25, "задержка аккорда по умолчанию 25 мс")
+	_eq(app.chord_delay_ms, 25, "старт: задержка аккорда 25 мс")
+	app.set_chord_delay_ms(0)
+	_eq(app.chord_delay_ms, 0, "задержку можно выключить")
+	app.set_chord_delay_ms(-10)
+	_eq(app.chord_delay_ms, 0, "нижняя граница задержки 0")
+	app.set_chord_delay_ms(500)
+	_eq(app.chord_delay_ms, 120, "верхняя граница задержки 120")
+	app.set_chord_delay_ms(30)
+	_eq(app.chord_delay_ms, 30, "установка задержки 30 мс")
 
 func _test_phrase() -> void:
 	print("--- Фраза (шаги) ---")
@@ -814,6 +832,116 @@ func _test_guitar() -> void:
 	_ok(Guitar.melody_position(85).is_empty(), "MIDI 85 не играется на первых 12 ладах")
 	_ok(Guitar.melody_position(94).is_empty(), "MIDI 94 не играется на первых 12 ладах")
 	_ok(Guitar.melody_position(39).is_empty(), "MIDI 39 ниже диапазона гитары")
+
+func _catalog_has_shape(infos: Array, shape: Array) -> bool:
+	var key = Guitar.shape_key(shape)
+	for info in infos:
+		if str(info["key"]) == key:
+			return true
+	return false
+
+func _average_shape_center(selection: Array) -> float:
+	var total = 0.0
+	var count = 0
+	for item in selection:
+		if item is Dictionary and not item.is_empty():
+			total += float(item["center"])
+			count += 1
+	if count == 0:
+		return 0.0
+	return total / float(count)
+
+func _test_guitar_shapes() -> void:
+	print("--- Аппликатуры гитары ---")
+	var qualities = ["major", "minor", "dim", "aug", "sus2", "sus4", "7", "maj7", "m7", "m7b5", "dim7"]
+	var catalog_ok = true
+	for root in range(12):
+		for quality in qualities:
+			var infos = Guitar.shapes_for(root, quality)
+			if infos.is_empty():
+				catalog_ok = false
+				_ok(false, "нет аппликатур: %s pc %d" % [quality, root])
+				continue
+			var chord_pcs = Theory.chord_pcs(root, quality)
+			var seen = {}
+			for info in infos:
+				var shape: Array = info["shape"]
+				if shape.size() != 6:
+					catalog_ok = false
+					_ok(false, "форма %s:%d должна иметь 6 струн" % [quality, root])
+					continue
+				if seen.has(str(info["key"])):
+					catalog_ok = false
+					_ok(false, "дубликат формы %s:%d %s" % [quality, root, str(info["key"])])
+				seen[str(info["key"])] = true
+				var sounding = 0
+				var present = {}
+				for string_index in range(6):
+					var fret = int(shape[string_index])
+					if fret < -1 or fret > Guitar.MAX_FRET:
+						catalog_ok = false
+						_ok(false, "форма %s:%d: лад %d вне диапазона -1..12" % [quality, root, fret])
+					if fret >= 0:
+						sounding += 1
+						var pc = posmod(int(Guitar.OPEN_PC[string_index]) + fret, 12)
+						present[pc] = true
+						if not (pc in chord_pcs):
+							catalog_ok = false
+							_ok(false, "форма %s:%d: посторонняя нота pc %d" % [quality, root, pc])
+				if sounding < 3:
+					catalog_ok = false
+					_ok(false, "форма %s:%d: меньше 3 звучащих струн" % [quality, root])
+				for tone in chord_pcs:
+					if not present.has(int(tone)):
+						catalog_ok = false
+						_ok(false, "форма %s:%d: нет тона pc %d" % [quality, root, int(tone)])
+	_ok(catalog_ok, "все 132 формы (12 тоник × 11 типов) корректны и непусты")
+
+	var c_major = Guitar.shapes_for(0, "major")
+	_ok(_catalog_has_shape(c_major, [-1, 3, 2, 0, 1, 0]), "C major: открытая x32010")
+	_ok(_catalog_has_shape(c_major, [3, 3, 2, 0, 1, 0]), "C major: обращение C/G 332010")
+	_ok(_catalog_has_shape(Guitar.shapes_for(4, "major"), [0, 2, 2, 1, 0, 0]), "E major: 022100")
+	_ok(_catalog_has_shape(Guitar.shapes_for(9, "major"), [-1, 0, 2, 2, 2, 0]), "A major: x02220")
+	_ok(_catalog_has_shape(Guitar.shapes_for(2, "major"), [-1, -1, 0, 2, 3, 2]), "D major: xx0232")
+	_ok(_catalog_has_shape(Guitar.shapes_for(7, "major"), [3, 2, 0, 0, 0, 3]), "G major: 320003")
+	_ok(_catalog_has_shape(Guitar.shapes_for(5, "major"), [1, 3, 3, 2, 1, 1]), "F major: баррэ 133211")
+	_eq(Guitar.shape_label([-1, 3, 2, 0, 1, 0]), "x-3-2-0-1-0", "подпись формы")
+
+	var prog = [
+		{"root_pc": 0, "quality_id": "major"},
+		{"root_pc": 7, "quality_id": "major"},
+		{"root_pc": 9, "quality_id": "minor"},
+		{"root_pc": 5, "quality_id": "major"}
+	]
+	var low_shapes = Guitar.choose_shapes(prog, "low", {})
+	var high_shapes = Guitar.choose_shapes(prog, "high", {})
+	var auto_shapes = Guitar.choose_shapes(prog, "auto", {})
+	var all_selected = true
+	for selection in [low_shapes, high_shapes, auto_shapes]:
+		if selection.size() != prog.size():
+			all_selected = false
+		for item in selection:
+			if not (item is Dictionary) or item.is_empty():
+				all_selected = false
+	_ok(all_selected, "выбор аппликатур заполняет все шаги прогрессии")
+	_ok(_average_shape_center(low_shapes) < _average_shape_center(high_shapes), "режим low выбирает более низкие позиции, чем high")
+
+	var with_rest = [
+		{},
+		{"root_pc": 0, "quality_id": "major"},
+		{},
+		{"root_pc": 7, "quality_id": "major"}
+	]
+	var rest_result = Guitar.choose_shapes(with_rest, "auto", {})
+	_ok(rest_result[0].is_empty() and rest_result[2].is_empty(), "пустые шаги не получают форму")
+	_ok(not rest_result[1].is_empty() and not rest_result[3].is_empty(), "шаги с аккордами получают форму при пустых шагах рядом")
+
+	var manual_infos = Guitar.shapes_for(0, "major")
+	var manual_choice: Array = manual_infos[manual_infos.size() - 1]["shape"]
+	var manual_result = Guitar.choose_shapes([{"root_pc": 0, "quality_id": "major"}], "auto", {0: manual_choice})
+	_eq_arr(manual_result[0]["shape"], manual_choice, "ручная аппликатура выбирается точно")
+	var invalid_result = Guitar.choose_shapes([{"root_pc": 0, "quality_id": "major"}], "auto", {0: [-1, -1, -1, -1, -1, -1]})
+	_ok(not invalid_result[0].is_empty(), "недопустимая ручная форма игнорируется")
 
 func _check_sample_resolve(midi: int, expected_string_index: int, expected_fret: int, expected_pitch: float, label: String) -> void:
 	var resolved = GuitarSampleBank.resolve_midi(midi)

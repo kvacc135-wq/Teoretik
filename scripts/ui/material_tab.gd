@@ -353,4 +353,4 @@ func _on_play_note() -> void:
 
 func _on_play_chord() -> void:
 	if audio != null:
-		audio.play_chord(_chord_midis(), str(state.sound_source))
+		audio.play_chord(_chord_midis(), str(state.sound_source), int(state.chord_delay_ms))

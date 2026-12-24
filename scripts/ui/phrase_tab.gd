@@ -443,7 +443,7 @@ func _on_play_pressed() -> void:
 	var source_note = Loc.t("басс-секвенсор, 435 Гц", "bass sequencer, 435 Hz")
 	if source == "guitar":
 		source_note = Loc.t("гитара, 440 Гц", "guitar, 440 Hz")
-	audio.play_steps(steps, loop_enabled, source)
+	audio.play_steps(steps, loop_enabled, source, int(state.chord_delay_ms))
 	_phrase_playing = true
 	var ending = Loc.t("фраза повторяется по кругу до нажатия «Стоп».", "the phrase repeats until “Stop” is pressed.")
 	if not loop_enabled:

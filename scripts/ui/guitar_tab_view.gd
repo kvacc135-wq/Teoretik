@@ -10,12 +10,39 @@ const TOP_LINE_Y := 54.0
 const BOTTOM_MARGIN := 14.0
 const STRING_LABELS = ["1 · e", "2 · B", "3 · G", "4 · D", "5 · A", "6 · E"]
 
+signal column_clicked(step_index: int)
+
 var columns: Array = []
+var clickable: bool = false
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_mouse_mode()
 	resized.connect(queue_redraw)
 	_update_min_size()
+
+func _apply_mouse_mode() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS if clickable else Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
+
+func set_clickable(value: bool) -> void:
+	clickable = value
+	_apply_mouse_mode()
+
+func _gui_input(event: InputEvent) -> void:
+	if not clickable:
+		return
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed):
+		return
+	var factor = _scale_factor()
+	var gutter = GUTTER * factor
+	var col_width = COL_WIDTH * factor
+	if col_width <= 0.0 or event.position.x < gutter:
+		return
+	var index = int(floor((event.position.x - gutter) / col_width))
+	if index < 0 or index >= columns.size():
+		return
+	accept_event()
+	emit_signal("column_clicked", int(columns[index].get("step", index + 1)) - 1)
 
 func _scale_factor() -> float:
 	return clampf(UiTheme.font_scale, 0.5, 3.0)

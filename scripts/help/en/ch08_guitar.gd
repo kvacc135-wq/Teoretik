@@ -19,13 +19,21 @@ static func chapter() -> Dictionary:
 			{
 				"id": "guitar_shapes",
 				"title": "Chord shapes, barre and inversions on guitar",
-				"body": """A [b]fingering (shape)[/b] is a specific placement of fingers on the fretboard. One chord can be played in different ways: an open shape, a barre, three or four strings, inversions. In the app a compact standard shape is chosen for phrase chords: open shapes for common chords (C — x32010, D — xx0232, E — 022100, G — 320003, A — x02220, Am — x02210, Dm — xx0231, Em — 022000) and movable E/A shapes for the rest.
+				"body": """A [b]fingering (shape)[/b] is a specific placement of fingers on the fretboard. The same [[chord_basics|chord]] can be played in different ways: an open shape, a barre, three or four strings, an [[inversions|inversion]] with a different bass. For example, C major can be open x32010, a barre at 8-10-10-9-8-8, or the C/G inversion 332010. All shapes use the same chord tones, but they sound different: register, density, ease of changing shapes and timbre all change.
 
-[b]Movable shapes.[/b] The E major shape moved up to fret f gives a major chord with its root on string 6 (F — 133211, F# — 244322, G — 355433, and so on). The A major shape gives a chord with its root on string 5 (Bb — x13331, B — x24442, C — x35553). Minor E and A shapes work the same way. A barre is a technique where the index finger presses several strings at one fret.
+[b]Open and movable shapes.[/b] C — x32010, D — xx0232, E — 022100, G — 320003, A — x02220; minor: Am — x02210, Dm — xx0231, Em — 022000. The movable E major shape moved up to fret f gives a major chord with its root on string 6 (F — 133211, F# — 244322, G — 355433). The A major shape gives a chord rooted on string 5 (Bb — x13331, B — x24442, C — x35553). A barre is a technique where the index finger presses several strings at one fret. Many shapes follow the CAGED system: five basic forms (C, A, G, E, D) that can be moved along the neck to play a chord from any note.
 
-[b]Inversions and guitar voicings.[/b] On guitar the same chord often sounds with doublings and omissions: for example, C major x32010 contains C, E, G, C, E. An inversion on guitar is not merely the order of notes but a specific shape with a particular bass (for example, C/G = 332010). In the app, tablature uses standard shapes, not the octaves and inversions selected on other tabs: it is a separate guitar layout. For diminished triads (dim) compact three-string shapes are used: for example, Cdim on strings 6–5–4: 2-3-1 (Gb–C–Eb).
+[b]How the app chooses.[/b] On the Tablature tab each chord step has several available fingerings within frets 0–12, and the shape is chosen with neighbouring steps in mind. The “Shapes” selector in the tab header sets the mode:
 
-[b]Tip.[/b] Learn shapes in blocks: first C, A, G, E, D (major) and Am, Em, Dm (minor), then the movable E/A shapes. Check every note against the tablature and listen to the chord."""
+• [b]Auto[/b] — minimizes movement between steps and favors open strings in low positions.
+• [b]Low position[/b] — prefers frets 0–5.
+• [b]High position[/b] — prefers frets 6–12.
+
+The mode is a selection hint, not a restriction: if no suitable shape exists in the preferred region, the app takes the nearest one. Click a chord column in the tablature to choose a specific shape manually; the “Auto” item in that menu restores automatic selection for the step. A manual choice stays with the step until its chord or the number of steps changes.
+
+[b]Sound and delay.[/b] Chords sound with the recorded guitar samples exactly on the shown strings and frets; octaves and inversions from other tabs do not affect tablature. In Settings you can set a delay between chord notes: at 0 ms all notes start together, while 25 ms and more produce a live guitar downstroke (from string 6 to string 1); the melody always starts at the beginning of the step.
+
+[b]Tip.[/b] Learn shapes in blocks: first C, A, G, E, D and Am, Em, Dm, then movable E/A shapes and barres. Check the notes against the tablature, listen to the chord and try different fingerings: the same harmony sounds thinner and more tense in a high position, and denser and warmer in a low one."""
 			},
 			{
 				"id": "guitar_melody",
